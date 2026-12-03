@@ -4,6 +4,33 @@ A small web dashboard for **Percona ClusterSync for MongoDB** (PCSM). It is one 
 
 > Community project, not an official Percona product or supported by Percona.
 
+![PCSM Dashboard: a running migration with the initial sync complete and ready to cut over](docs/screenshot.png)
+
+*Screenshot with a simulated PCSM: initial sync done, live changes being applied, ready to cut over. A second instance (`dr-site`) is unreachable.*
+
+## Quick start
+
+```bash
+git clone https://github.com/deepakraib/pcsm-dashboard.git
+cd pcsm-dashboard
+python3 pcsm_dashboard.py --pcsm prod=http://<pcsm-host>:2242 --read-only
+```
+
+Open <http://127.0.0.1:8080>. `--read-only` only watches PCSM; leave it out (and set a token, see below) to get the control buttons.
+
+Requirements: Python 3.8 or newer, and network access from this host to the PCSM HTTP port (2242 by default). Nothing else is installed.
+
+## Documentation
+
+| Document | What is in it |
+|---|---|
+| This README | Features, options, token, security model, verified PCSM behaviour |
+| [TEST-PROCEDURE.md](TEST-PROCEDURE.md) | Step-by-step walkthrough: build a small Docker lab, try every feature by hand, run the security checks, expected result for each step |
+| [tests/README.md](tests/README.md) | The automated test suites and how to run them |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability, and what is in scope |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Rules for changes, running the tests, what never to commit |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes |
+
 ## What it does
 
 **Monitoring**
@@ -104,7 +131,7 @@ Limits to know:
 | Real PCSM 1.1.0 (`tests/real11.py`, `tests/real11_ha.py`): 1.1 options, clone/finalize refusals, pause-on-initial-sync, pausing/finalizing, oplog-loss failure, mid-clone restart, two-instance HA failover | all scenarios pass |
 | UI replay of `/status` bodies captured from real 1.1.0 (`tests/replay11.py`) | 23/23 |
 
-Re-run the offline suites with `tests/run.sh` (mock PCSM + DevTools-protocol client, no dependencies; needs `google-chrome`). See `tests/README.md`.
+Re-run the offline suites with `tests/run.sh` (mock PCSM + DevTools-protocol client, no dependencies; needs `google-chrome`). See [tests/README.md](tests/README.md). To try everything by hand on a real PCSM, follow [TEST-PROCEDURE.md](TEST-PROCEDURE.md).
 
 ## Contributing, security, license
 

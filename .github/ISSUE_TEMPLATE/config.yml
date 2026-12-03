@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Problem with PCSM itself
+    url: https://perconadev.atlassian.net/
+    about: Bugs in Percona ClusterSync for MongoDB go to Percona's Jira.

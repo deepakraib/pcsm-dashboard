@@ -1,0 +1,113 @@
+# PCSM Console
+
+A small web console for **Percona ClusterSync for MongoDB** (PCSM). It is one Python file that uses only the standard library (Python 3.8+), so there is nothing to install.
+
+> This is a community tool. It is not an official Percona product and is not supported by Percona. Percona and MongoDB are trademarks of their respective owners.
+
+## What it does
+
+**Monitoring**
+- State, replication lag, events read/applied, apply rate and queue size
+- Initial clone progress: cloned vs estimated bytes, throughput, ETA
+- Charts of lag, apply rate and clone throughput for the last 1440 polls, i.e. 2 hours at the default 5 s interval (kept in memory)
+- Finalization details, including the table of indexes that did not finalize cleanly
+- HA role and members, when the PCSM version reports them
+- Several PCSM instances at once, one tab each
+
+**Control**
+- Start with include/exclude namespaces, pause-on-initial-sync, and clone/replication tuning (PCSM 0.8+)
+- Pause, Resume, Resume from failure, and Finalize (you must type the target name to confirm)
+- Buttons follow PCSM's state rules (checked against the PCSM 1.0 and 1.1 source and binaries). PCSM still has the final say, and any refusal is shown.
+- Every action is written to an audit log (`pcsm-console-audit.jsonl`)
+
+**Guidance:** short hints for each state, e.g. when it is safe to cut over, or what a failure means.
+
+## Run
+
+```bash
+# on a host that can reach the PCSM HTTP port (default 2242)
+python3 pcsm_console.py --pcsm prod=http://10.0.0.5:2242
+# then open http://127.0.0.1:8080  (use an SSH tunnel: ssh -L 8080:127.0.0.1:8080 host)
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--pcsm NAME=URL` | `local=http://localhost:2242` | PCSM to watch, repeatable |
+| `--listen` | `127.0.0.1:8080` | console address |
+| `--interval` | `5` | poll seconds |
+| `--token` / `PCSM_CONSOLE_TOKEN` | none | token required for control actions |
+| `--generate-token` | off | create a random token and print it once at startup |
+| `--read-only` | off | monitor only |
+| `--allow-host NAME` | — | extra Host name the browser uses (repeatable) |
+| `--insecure-no-token` | off | allow controls on a network address without a token |
+| `--audit-log` | `pcsm-console-audit.jsonl` | `''` disables it |
+
+## Getting the token
+
+The console does not issue tokens. **Whoever starts the console chooses it**, in one of three ways:
+
+```bash
+python3 pcsm_console.py --pcsm prod=http://10.0.0.5:2242 --token 'S0me-long-secret'   # visible in `ps`
+PCSM_CONSOLE_TOKEN='S0me-long-secret' python3 pcsm_console.py --pcsm prod=...        # preferred
+python3 pcsm_console.py --pcsm prod=... --generate-token                             # prints a random one
+```
+
+The startup output says which one is in use. Give the token only to the people allowed to start, pause or finalize replication. In the page, they enter it in the **lock bar** under the tabs and click **Unlock**. The token is checked right away and kept only in that browser tab (it is gone after a reload). Monitoring never needs the token.
+
+The label before `=` in `--pcsm prod=...` is just the console's name for that PCSM instance. It is not a MongoDB cluster name. Finalize asks you to type it to confirm.
+
+## Security
+
+PCSM's own HTTP API has **no authentication**, and pcsm listens on localhost by default. Keep it that way. Run the console on the PCSM host and reach it through an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 host`).
+
+Built-in protections:
+- **DNS-rebinding defence.** Requests are answered only when the `Host` header is `localhost`, `127.0.0.1`, `::1` or the `--listen` address. Add other names with `--allow-host NAME`.
+- **Cross-site protection.** POSTs carrying a foreign `Origin` or any `Sec-Fetch-Site` other than `same-origin`/`none` are refused. The page cannot be framed (`X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`).
+- **Content-Security-Policy.** Only the page's own script (pinned by hash) runs; no inline handlers, no third-party loads, `connect-src 'self'`.
+- **Untrusted PCSM data.** Everything read from PCSM is bounded before it is stored or served again: replies are capped at 4 MiB, nesting at 32 levels, strings at 2000 characters, and non-finite numbers (`NaN`, `Infinity`, in JSON or in `/metrics`) are dropped. In the page, text is HTML-escaped and numbers are type-checked. Redirects from PCSM are not followed. Tested with hostile replies (deep nesting, huge strings, wrong types, objects in place of strings) without breaking the page.
+- **Token checks.** `--token` / `PCSM_CONSOLE_TOKEN` is required for control actions and is compared in constant time. A wrong token is logged to stderr (time, client IP) and answered after 1 s; after 10 wrong tokens within 60 s every control request gets HTTP 429 until the minute passes (this also briefly locks out the real operator during an attack). Use a long token (`--generate-token`); the console warns below 16 characters.
+- **Safe network defaults.** Binding to a non-loopback address with controls enabled and no token is refused, unless you pass `--insecure-no-token`.
+- **Request limits.** Bodies are limited to 64 KiB and 32 levels of nesting, need `Content-Length` (no chunked), and must be a JSON object. At most 64 connections are served at once, and a client that sends nothing for 15 s is dropped.
+- **Audit log.** Mode 0600 (tightened if an existing file is looser). The console refuses a log path that is a symlink, FIFO or other non-regular file, or that is owned by another user. Use an absolute path (the default is relative to the current directory).
+
+Limits to know:
+- **Monitoring is open.** Without a token anyone who can reach the console port can read status, PCSM URLs, namespaces and the action log; the token protects only control actions. On a network address, restrict access (firewall, SSH tunnel, or `--read-only` plus a separate local console for control).
+- **PCSM URLs must not contain credentials** (PCSM has no login); the console refuses `user:password@` URLs, because they would be shown to everyone who can open the page.
+- **PCSM's own port is not protected by the console.** Any local user on the PCSM host can call PCSM directly. Never tunnel or expose port 2242 to a browser.
+- **The audit log records the client IP, not a person.** Behind an SSH tunnel or proxy every entry shows 127.0.0.1, and the token is shared.
+- **No TLS.** If you expose the console beyond localhost, use SSH, or a TLS reverse proxy that forwards the original Host (nginx: `proxy_set_header Host $http_host;`, which keeps the port) and add that name with `--allow-host`. Otherwise POSTs are refused as cross-origin, and the token crosses the network in clear text without TLS.
+
+## Notes (verified against the real PCSM binaries)
+
+- `reset` is CLI-only (`pcsm reset --target <uri>`, with pcsm stopped). The console cannot do it.
+- **Start** is accepted from `idle`, `finalized`, and `failed` before the clone finished. From `finalized` or a failed clone it is a **full re-clone**. From any state, including `idle`, the clone drops every target collection in scope that has the same name as a source collection before re-creating it; the console warns before sending Start.
+- **Failed after the clone** (e.g. `change replication: oplog history is lost`): Start is refused (`already running`), and *Resume from failure* returns ok but PCSM fails again; the console warns about that. Recovery: stop pcsm, `pcsm reset --target ...`, start pcsm, Start.
+- **Failed during the clone**, two cases:
+  - pcsm restarted mid-clone (`initial clone interrupted by failover and is not resumable`, `cloneCompleted: false`): only Start works.
+  - The clone itself failed (error starting `clone:`, e.g. target down), or change replication could not start right after it (`start change replication: ...`). PCSM still reports `cloneCompleted: true`, and refuses both Start and Resume from failure. Only `pcsm reset` and then Start works. The console shows that path and disables the buttons.
+- **Interrupted Finalize** (failover or restart while `finalizing`, no `finalization` details in `/status`): PCSM 1.1 resumes it when Finalize is sent again, so the console enables Finalize there. **PCSM 1.0.0 cannot resume it, and Finalize there blocks pcsm (and its `/status`) until pcsm is restarted** (from the 1.0.0 source: after a restart Finalize waits for a replication run that never starts; 1.1 fixed this). The console cannot tell 1.0 from 1.1, so its hint and Finalize prompt warn about it.
+- **PCSM 1.0.0, restart while `paused`:** the same hang applies to Finalize. Press **Resume** first, then Finalize.
+- **PCSM 1.0 HA:** a STANDBY instance answers `/status` with HTTP 409 `not_active`; the console shows it as **STANDBY** with PCSM's message. After pcsm is killed, the restarted instance stays STANDBY until the old lease expires, then becomes ACTIVE. If the target cluster is unreachable, the instance demotes itself to STANDBY.
+- Pause and Finalize are refused by PCSM during the initial clone (1.0 and 1.1), so the console enables them only once the clone (pause) / initial sync (finalize) is done.
+- **PCSM 1.1:** new `pausing` state; new start options `targetWriteConcern` (`majority` or a positive number) and `cloneSkipPresplit` (1.0 and older accept them but silently ignore them); Finalize from `running` pauses first, as in 1.0, but 1.1 shows it (`running → pausing → finalizing → finalized`); `--ha-lease-ttl` (min 10s) — with two instances, killing the ACTIVE one let the STANDBY take over in ~12s and replication continued.
+- The `percona/percona-clustersync-mongodb` image entrypoint requires both URIs even for `reset`: use `docker run --entrypoint pcsm <image> reset --target <uri>`.
+- Tuning fields: 0.7 accepts them but silently ignores them; 0.8+ applies them. `cloneReadBatchSize` minimum is 16 MiB.
+
+## Tested
+
+| Suite | Result |
+|---|---|
+| API / security (mock PCSM): routing, bad JSON, NaN/Infinity, deep nesting, chunked, token check and rate limit, read-only, cross-origin, DNS rebinding, body limits, CSP and framing headers, junk, hostile and hanging PCSM, redirects, audit persistence, permissions and symlink/FIFO refusal, startup validation | 77/77 |
+| Browser UI (headless Chrome, real clicks): every state's buttons and hints, HA, STANDBY, unreachable, XSS escaping, start form, finalize confirm, error toasts, 1.1 options, token lock bar, hostile PCSM field types, interrupted finalize, clone-error and replication-start-error paths | 74/74 |
+| Real PCSM 1.0.0 + PSMDB 8.0 (one-off lab run, script not included): clone progress/ETA, filters, pause-on-initial-sync, live writes, oplog-loss failure, mid-clone restart, re-clone, finalize | 41/41 |
+| PCSM 0.7 / 0.8 / 0.9 / 1.0 lifecycle (one-off lab run, script not included) | 44/44 |
+| Real PCSM 1.1.0 (`tests/real11.py`, `tests/real11_ha.py`): 1.1 options, clone/finalize refusals, pause-on-initial-sync, pausing/finalizing, oplog-loss failure, mid-clone restart, two-instance HA failover | all scenarios pass |
+| UI replay of `/status` bodies captured from real 1.1.0 (`tests/replay11.py`) | 23/23 |
+
+Re-run the offline suites with `tests/run.sh` (mock PCSM + DevTools-protocol client, no dependencies; needs `google-chrome`). See `tests/README.md`.
+
+## Contributing, security, license
+
+- Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+- Security problems: report them privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+- License: [Apache License 2.0](LICENSE).

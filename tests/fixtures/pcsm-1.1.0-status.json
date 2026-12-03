@@ -1,0 +1,225 @@
+{
+ "cloning": {
+  "eventsApplied": 0,
+  "eventsRead": 0,
+  "info": "Initial Sync: Cloning Data",
+  "initialSync": {
+   "cloneCompleted": false,
+   "clonedSizeBytes": 43120000,
+   "completed": false,
+   "estimatedCloneSizeBytes": 161700000
+  },
+  "lagTimeSeconds": 0,
+  "ok": true,
+  "state": "running"
+ },
+ "finalized": {
+  "eventsApplied": 2251,
+  "eventsRead": 2251,
+  "finalization": {
+   "completed": true,
+   "completedAt": "2026-12-03T04:55:21.672247283Z",
+   "startedAt": "2026-12-03T04:55:21.656421998Z"
+  },
+  "info": "Finalized",
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 161700000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 161700000
+  },
+  "lagTimeSeconds": 2,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:55:17Z",
+   "ts": "1796273717.814"
+  },
+  "ok": true,
+  "state": "finalized"
+ },
+ "finalizing": {
+  "eventsApplied": 2251,
+  "eventsRead": 2251,
+  "finalization": {
+   "completed": false,
+   "startedAt": "2026-12-03T04:55:21.656421998Z"
+  },
+  "info": "Finalizing",
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 161700000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 161700000
+  },
+  "lagTimeSeconds": 2,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:55:17Z",
+   "ts": "1796273717.814"
+  },
+  "ok": true,
+  "state": "finalizing"
+ },
+ "ha_active": {
+  "eventsApplied": 0,
+  "eventsRead": 0,
+  "group": {
+   "members": [
+    {
+     "host": "pcsm-host",
+     "instanceId": "pcsm-00000000-0000-4000-8000-00000000000a",
+     "port": 2299,
+     "role": "ACTIVE"
+    },
+    {
+     "host": "pcsm-host",
+     "instanceId": "pcsm-00000000-0000-4000-8000-00000000000b",
+     "port": 2300,
+     "role": "STANDBY"
+    }
+   ],
+   "name": "default",
+   "term": 1
+  },
+  "info": "Replicating Changes",
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 4780000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 4780000
+  },
+  "lagTimeSeconds": 1,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:54:10Z",
+   "ts": "1796273650.1"
+  },
+  "me": {
+   "instanceId": "pcsm-00000000-0000-4000-8000-00000000000a"
+  },
+  "ok": true,
+  "role": "ACTIVE",
+  "state": "running"
+ },
+ "ha_after_failover": {
+  "eventsApplied": 501,
+  "eventsRead": 687,
+  "info": "Replicating Changes",
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 4780000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 4780000
+  },
+  "lagTimeSeconds": 3,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:54:13Z",
+   "ts": "1796273653.53"
+  },
+  "ok": true,
+  "state": "running"
+ },
+ "ha_standby": {
+  "error": "not_active",
+  "group": {
+   "members": [
+    {
+     "host": "pcsm-host",
+     "instanceId": "pcsm-00000000-0000-4000-8000-00000000000a",
+     "port": 2299,
+     "role": "ACTIVE"
+    },
+    {
+     "host": "pcsm-host",
+     "instanceId": "pcsm-00000000-0000-4000-8000-00000000000b",
+     "port": 2300,
+     "role": "STANDBY"
+    }
+   ],
+   "name": "default",
+   "term": 0
+  },
+  "info": "This instance is STANDBY. Active is running on pcsm-host:2299.",
+  "me": {
+   "instanceId": "pcsm-00000000-0000-4000-8000-00000000000b"
+  },
+  "message": "This instance is STANDBY. Active is running on pcsm-host:2299.",
+  "ok": false,
+  "role": "STANDBY",
+  "state": "standby"
+ },
+ "idle": {
+  "eventsApplied": 0,
+  "eventsRead": 0,
+  "lagTimeSeconds": 0,
+  "ok": true,
+  "state": "idle"
+ },
+ "paused_after_pois": {
+  "eventsApplied": 1001,
+  "eventsRead": 1001,
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 161700000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 161700000
+  },
+  "lagTimeSeconds": 0,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:55:15Z",
+   "ts": "1796273715.761"
+  },
+  "ok": true,
+  "state": "paused"
+ },
+ "paused_before_sync_complete": {
+  "eventsApplied": 0,
+  "eventsRead": 0,
+  "info": "Replicating Changes",
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 167148000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 167148000
+  },
+  "lagTimeSeconds": 1,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:56:05Z",
+   "ts": "1796273765.1"
+  },
+  "ok": true,
+  "state": "running"
+ },
+ "paused_synced": {
+  "eventsApplied": 2117,
+  "eventsRead": 2117,
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 161700000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 161700000
+  },
+  "lagTimeSeconds": 2,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:55:17Z",
+   "ts": "1796273717.814"
+  },
+  "ok": true,
+  "state": "paused"
+ },
+ "running_synced": {
+  "eventsApplied": 2117,
+  "eventsRead": 2117,
+  "info": "Replicating Changes",
+  "initialSync": {
+   "cloneCompleted": true,
+   "clonedSizeBytes": 161700000,
+   "completed": true,
+   "estimatedCloneSizeBytes": 161700000
+  },
+  "lagTimeSeconds": 0,
+  "lastReplicatedOpTime": {
+   "isoDate": "2026-12-03T04:55:17Z",
+   "ts": "1796273717.814"
+  },
+  "ok": true,
+  "state": "running"
+ }
+}

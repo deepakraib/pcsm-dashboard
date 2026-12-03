@@ -2,7 +2,7 @@
 
 A small web dashboard for **Percona ClusterSync for MongoDB** (PCSM). It is one Python file that uses only the standard library (Python 3.8+), so there is nothing to install.
 
-> This is a community tool. It is not an official Percona product and is not supported by Percona. Percona and MongoDB are trademarks of their respective owners.
+> Community project, not an official Percona product or supported by Percona.
 
 ## What it does
 

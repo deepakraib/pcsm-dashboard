@@ -8,7 +8,7 @@ def req(port,path,method="GET",body=None,hdr={}):
 def chk(name,cond,info=""):
     R.append((name,cond)); print(("PASS" if cond else "FAIL"),name,"" if cond else info)
 J={"Content-Type":"application/json"}
-c,b=req(8101,"/"); chk("page served",c==200 and "PCSM Console" in b)
+c,b=req(8101,"/"); chk("page served",c==200 and "PCSM Dashboard" in b)
 c,b=req(8101,"/api/config"); chk("config",json.loads(b)=={"targets":["m"],"readOnly":False,"tokenRequired":False},b)
 c,b=req(8101,"/api/overview"); o=json.loads(b)[0]; chk("overview status+metrics",o["reachable"] and o["status"]["state"]=="idle" and o["metrics"].get("repl_event_queue_size")==7,b)
 chk("labelled metric ignored","ha_info" not in o["metrics"])
@@ -25,8 +25,8 @@ c,b=req(8101,"/api/t/m/pause","POST",b"{}",{**J,"Origin":"http://evil.example"})
 c,b=req(8101,"/api/t/m/pause","POST",b"{}",{**J,"Origin":"http://127.0.0.1:8101"}); chk("same-origin allowed",c==200,b)
 c,b=req(8102,"/api/config"); chk("token: config says required",json.loads(b)["tokenRequired"])
 c,b=req(8102,"/api/t/m/pause","POST",b"{}",J); chk("token: missing -> 401",c==401,b)
-c,b=req(8102,"/api/t/m/pause","POST",b"{}",{**J,"X-Console-Token":"wrong"}); chk("token: wrong -> 401",c==401)
-c,b=req(8102,"/api/t/m/pause","POST",b"{}",{**J,"X-Console-Token":"s3cret"}); chk("token: right -> ok",c==200 and json.loads(b)["ok"])
+c,b=req(8102,"/api/t/m/pause","POST",b"{}",{**J,"X-Dashboard-Token":"wrong"}); chk("token: wrong -> 401",c==401)
+c,b=req(8102,"/api/t/m/pause","POST",b"{}",{**J,"X-Dashboard-Token":"s3cret"}); chk("token: right -> ok",c==200 and json.loads(b)["ok"])
 c,b=req(8102,"/api/overview"); chk("token: reads need no token",c==200)
 c,b=req(8103,"/api/t/m/pause","POST",b"{}",J); chk("read-only refuses",c==403 and "read-only" in b)
 c,b=req(8103,"/api/config"); chk("read-only flag",json.loads(b)["readOnly"])
@@ -59,9 +59,9 @@ import os,stat
 chk("audit log is 0600",stat.S_IMODE(os.stat(sys.argv[1]).st_mode)==0o600,oct(os.stat(sys.argv[1]).st_mode))
 
 c,b=req(8102,"/api/auth-check","POST",b"",{}); chk("auth-check: no token -> 401",c==401,(c,b))
-c,b=req(8102,"/api/auth-check","POST",b"",{"X-Console-Token":"wrong"}); chk("auth-check: wrong -> 401",c==401,(c,b))
-c,b=req(8102,"/api/auth-check","POST",b"",{"X-Console-Token":"s3cret"}); chk("auth-check: right -> 200",c==200 and json.loads(b)["ok"],(c,b))
-c,b=req(8102,"/api/auth-check","POST",b"",{"X-Console-Token":"s3cret","Origin":"http://evil.example"}); chk("auth-check: cross-origin refused",c==403,(c,b))
+c,b=req(8102,"/api/auth-check","POST",b"",{"X-Dashboard-Token":"wrong"}); chk("auth-check: wrong -> 401",c==401,(c,b))
+c,b=req(8102,"/api/auth-check","POST",b"",{"X-Dashboard-Token":"s3cret"}); chk("auth-check: right -> 200",c==200 and json.loads(b)["ok"],(c,b))
+c,b=req(8102,"/api/auth-check","POST",b"",{"X-Dashboard-Token":"s3cret","Origin":"http://evil.example"}); chk("auth-check: cross-origin refused",c==403,(c,b))
 c,b=req(8103,"/api/auth-check","POST",b"",{}); chk("auth-check: read-only -> 403",c==403,(c,b))
 c,b=req(2401,"/_calls","POST",b"{}"); chk("auth-check never reaches PCSM",not any("auth" in x[0] for x in json.loads(b)),b)
 # review regressions
@@ -72,7 +72,7 @@ c,b=req(8101,"/api/t/m/start","POST",b"{}",{**J,"Transfer-Encoding":"chunked"});
 c,b=req(8101,"/api/audit"); chk("audit stays valid JSON",c==200 and isinstance(json.loads(b),list),b[:200])
 h=urllib.request.urlopen("http://127.0.0.1:8101/",timeout=10).headers.get("Content-Security-Policy","")
 chk("CSP: script hash, no inline script, no framing","script-src 'sha256-" in h and "unsafe-inline'; connect" not in h.split("style-src")[0] and "frame-ancestors 'none'" in h,h)
-# ---- final-review regressions: hostile PCSM must not break the console ----
+# ---- final-review regressions: hostile PCSM must not break the dashboard ----
 import time, subprocess, os, tempfile, threading
 def setm(**kw): req(2401,"/_set","POST",json.dumps(kw).encode())
 def overview_ok(name):
@@ -101,16 +101,16 @@ c,b=req(8101,"/api/t/m/start","POST",b'{"a":'+b"["*9990+b"]"*9990+b'}',J); chk("
 c,b=req(8101,"/api/audit"); chk("audit still valid after deep body",c==200 and isinstance(json.loads(b),list))
 c,b=req(8101,"/api/t/m/pause","POST",b"{}",{**J,"Origin":""}); chk("empty Origin refused",c==403,b)
 c,b=req(8101,"/api/t/m/pause","POST",b"{}",{**J,"Origin":"ftp://127.0.0.1:8101"}); chk("foreign scheme Origin refused",c==403,b)
-# token rate limit (console 8104, token "rl")
+# token rate limit (dashboard 8104, token "rl")
 res=[]
-def bad(): res.append(req(8104,"/api/auth-check","POST",b"",{"X-Console-Token":"nope"})[0])
+def bad(): res.append(req(8104,"/api/auth-check","POST",b"",{"X-Dashboard-Token":"nope"})[0])
 th=[threading.Thread(target=bad) for _ in range(14)]; [t.start() for t in th]; [t.join() for t in th]
-c,b=req(8104,"/api/auth-check","POST",b"",{"X-Console-Token":"rl"})
+c,b=req(8104,"/api/auth-check","POST",b"",{"X-Dashboard-Token":"rl"})
 chk("token guessing rate-limited (429)",res.count(401)==10 and res.count(429)==4 and c==429,(sorted(res),c))
 # startup refusals
 D=tempfile.mkdtemp(); tgt=os.path.join(D,"other"); open(tgt,"w").close(); os.chmod(tgt,0o644); os.symlink(tgt,os.path.join(D,"a.jsonl"))
 def start(*a):
-    r=subprocess.run([sys.executable,os.path.join(os.path.dirname(__file__),"..","pcsm_console.py"),"--listen","127.0.0.1:8109",*a],capture_output=True,text=True,timeout=5)
+    r=subprocess.run([sys.executable,os.path.join(os.path.dirname(__file__),"..","pcsm_dashboard.py"),"--listen","127.0.0.1:8109",*a],capture_output=True,text=True,timeout=5)
     return r.returncode,r.stderr
 rc,err=start("--audit-log",os.path.join(D,"a.jsonl")); chk("symlink audit log refused",rc!=0 and "not a regular file" in err and oct(os.stat(tgt).st_mode)[-3:]=="644",err)
 os.mkfifo(os.path.join(D,"f.jsonl")); rc,err=start("--audit-log",os.path.join(D,"f.jsonl")); chk("FIFO audit log refused",rc!=0 and "not a regular file" in err,err)
@@ -119,10 +119,10 @@ for bad in ("x=ftp://h","x=http://ftp://h","x=http://h:99999","x=http://h :1"):
     rc,err=start("--pcsm",bad); chk("bad PCSM URL refused: "+bad,rc!=0 and "bad PCSM URL" in err,err)
 for iv in ("inf","nan","0.1","99999"):
     rc,err=start("--interval",iv); chk("bad --interval refused: "+iv,rc!=0 and "--interval" in err,err)
-P=subprocess.Popen([sys.executable,os.path.join(os.path.dirname(__file__),"..","pcsm_console.py"),"--listen","127.0.0.1:8109","--read-only","--audit-log","","--allow-host","console.example:8443","--pcsm","m=http://127.0.0.1:2401"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+P=subprocess.Popen([sys.executable,os.path.join(os.path.dirname(__file__),"..","pcsm_dashboard.py"),"--listen","127.0.0.1:8109","--read-only","--audit-log","","--allow-host","dashboard.example:8443","--pcsm","m=http://127.0.0.1:2401"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
     for _ in range(50):
-        try: c,_b=req(8109,"/api/config",hdr={"Host":"console.example:8443"}); break
+        try: c,_b=req(8109,"/api/config",hdr={"Host":"dashboard.example:8443"}); break
         except OSError: time.sleep(0.1)
     chk("--allow-host NAME:PORT accepted",c==200,c)
 finally: P.kill(); P.wait()

@@ -1,6 +1,6 @@
 """Replay /status bodies captured from real PCSM 1.1.0 into the mock PCSM and check the UI in Chrome.
 
-Needs the mock on 2401 and a console on 8101 (run.sh starts both)."""
+Needs the mock on 2401 and a dashboard on 8101 (run.sh starts both)."""
 import json, sys, time, urllib.request
 from cdp import Browser
 import os

@@ -1,6 +1,6 @@
 """Real PCSM 1.1.0 tests (pcsm runs in Docker containers, PSMDB 8.0 source/target on 27191/27192).
 
-Console expected at 127.0.0.1:8099 watching a=http://localhost:2299 and b=http://localhost:2300.
+Dashboard expected at 127.0.0.1:8099 watching a=http://localhost:2299 and b=http://localhost:2300.
 """
 import json, subprocess, sys, time, urllib.request, urllib.error
 import threading, os
@@ -78,7 +78,7 @@ def mongo(port, js):
 
 def pcsm(name, port, *extra):
     subprocess.run(["docker", "rm", "-f", name], capture_output=True)
-    subprocess.run(["docker", "run", "-d", "--name", name, "--label", "purpose=pcsm-console-1.1-test", "--network", "host",
+    subprocess.run(["docker", "run", "-d", "--name", name, "--label", "purpose=pcsm-dashboard-1.1-test", "--network", "host",
                     "-e", "PCSM_RECOVERY_CHECKPOINT_INTERVAL=1s", IMG, "pcsm", "--source", SRC, "--target", TGT,
                     "--port", str(port), "--ha-lease-ttl", "10s", *extra], capture_output=True, check=True)
 

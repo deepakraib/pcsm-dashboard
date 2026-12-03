@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something in the console is wrong or broken
+about: Something in the dashboard is wrong or broken
 labels: bug
 ---
 
@@ -9,7 +9,7 @@ labels: bug
 **Steps to reproduce**
 
 **Versions**
-- console (commit or release):
+- dashboard (commit or release):
 - Python:
 - PCSM:
 - browser:

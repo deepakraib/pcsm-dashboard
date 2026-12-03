@@ -1,10 +1,10 @@
-# PCSM Console – reproduce and verify it yourself
+# PCSM Dashboard – reproduce and verify it yourself
 
 Everything runs on one Linux machine with Docker and Python 3.8+. Use two terminals:
-- **T1** runs the console (it stays in the foreground).
+- **T1** runs the dashboard (it stays in the foreground).
 - **T2** runs everything else.
 
-Run every command from the repository root (the folder that contains `pcsm_console.py`).
+Run every command from the repository root (the folder that contains `pcsm_dashboard.py`).
 
 Each step says what you should see. If a result differs, stop and note the step number.
 
@@ -75,28 +75,28 @@ Expect: `{"ok":true,"state":"idle","lagTimeSeconds":0,"eventsRead":0,"eventsAppl
 
 ## Part C – Hands-on functional test
 
-**C1. Read-only console.** T1:
+**C1. Read-only dashboard.** T1:
 ```bash
-python3 pcsm_console.py --pcsm demo=http://localhost:2242 --read-only
+python3 pcsm_dashboard.py --pcsm demo=http://localhost:2242 --read-only
 ```
 Open **http://127.0.0.1:8080**. Expect:
 - the `demo` tab with a grey dot, and **IDLE**
 - the hint "Idle: nothing is replicating"
-- every button greyed out, plus the note "Console started with --read-only"
+- every button greyed out, plus the note "Dashboard started with --read-only"
 
 T2:
 ```bash
 curl -s -X POST localhost:8080/api/t/demo/pause
 ```
-Expect: `{"ok": false, "error": "console is read-only"}`
+Expect: `{"ok": false, "error": "dashboard is read-only"}`
 
-**C2. Console with controls and a token.** In T1, press **Ctrl+C** (not Ctrl+Z), then:
+**C2. Dashboard with controls and a token.** In T1, press **Ctrl+C** (not Ctrl+Z), then:
 ```bash
-PCSM_CONSOLE_TOKEN=test123 python3 pcsm_console.py --pcsm demo=http://localhost:2242
+PCSM_DASHBOARD_TOKEN=test123 python3 pcsm_dashboard.py --pcsm demo=http://localhost:2242
 ```
-Expect the startup line `Control actions need the token set via PCSM_CONSOLE_TOKEN`.
+Expect the startup line `Control actions need the token set via PCSM_DASHBOARD_TOKEN`.
 
-Reload the page. Under the tab there is a bar: **🔒 Controls are locked. Enter the console token: [____] [Unlock]**, with a line explaining where the token comes from. Every control button is disabled, with the note "Controls are locked".
+Reload the page. Under the tab there is a bar: **🔒 Controls are locked. Enter the dashboard token: [____] [Unlock]**, with a line explaining where the token comes from. Every control button is disabled, with the note "Controls are locked".
 - Type `wrong` and click **Unlock**. Expect the red message `wrong token`, and the bar stays locked.
 - Type `test123` and press Enter. Expect `token accepted: controls unlocked`, the bar turns green (**🔓 Controls unlocked**, with a **Lock** button), and **Start…** is enabled.
 - Optional: click **Lock**. The controls lock again.
@@ -150,7 +150,7 @@ Expect:
 
 **C9. Action log.** Expect the panel at the bottom of the page to list start, pause, resume and finalize, with `ok`. T2:
 ```bash
-ls -l pcsm-console-audit.jsonl
+ls -l pcsm-dashboard-audit.jsonl
 ```
 The file is in the directory T1 was started from (the repository root). Expect permissions `-rw-------` (0600).
 
@@ -172,7 +172,7 @@ Expect: the page recovers by itself (FINALIZED).
 
 ---
 
-## Part D – Security checks (console from C2 still running, token `test123`)
+## Part D – Security checks (dashboard from C2 still running, token `test123`)
 
 All in T2.
 
@@ -184,24 +184,24 @@ Expect: `421`
 
 **D2. Wrong token (the same check the Unlock button uses).**
 ```bash
-curl -s -X POST -H 'X-Console-Token: wrong' localhost:8080/api/auth-check; echo
-curl -s -X POST -H 'X-Console-Token: test123' localhost:8080/api/auth-check; echo
+curl -s -X POST -H 'X-Dashboard-Token: wrong' localhost:8080/api/auth-check; echo
+curl -s -X POST -H 'X-Dashboard-Token: test123' localhost:8080/api/auth-check; echo
 ```
-Expect `bad or missing console token`, then `{"ok": true}`. And for an action:
+Expect `bad or missing dashboard token`, then `{"ok": true}`. And for an action:
 ```bash
-curl -s -X POST -H 'X-Console-Token: wrong' localhost:8080/api/t/demo/pause
+curl -s -X POST -H 'X-Dashboard-Token: wrong' localhost:8080/api/t/demo/pause
 ```
-Expect: `{"ok": false, "error": "bad or missing console token"}`
+Expect: `{"ok": false, "error": "bad or missing dashboard token"}`
 
 **D3. Cross-site request (even with the right token).**
 ```bash
-curl -s -X POST -H 'X-Console-Token: test123' -H 'Origin: http://evil.example' localhost:8080/api/t/demo/pause
+curl -s -X POST -H 'X-Dashboard-Token: test123' -H 'Origin: http://evil.example' localhost:8080/api/t/demo/pause
 ```
 Expect: `{"ok": false, "error": "cross-origin request refused"}`
 
 **D4. Bad body.**
 ```bash
-curl -s -X POST -H 'X-Console-Token: test123' -H 'Content-Type: application/json' -d '["x"]' localhost:8080/api/t/demo/start
+curl -s -X POST -H 'X-Dashboard-Token: test123' -H 'Content-Type: application/json' -d '["x"]' localhost:8080/api/t/demo/start
 ```
 Expect: `{"ok": false, "error": "request body must be a JSON object"}`
 
@@ -213,7 +213,7 @@ Expect: `X-Frame-Options: DENY` and a `Content-Security-Policy` containing `fram
 
 **D6. Unsafe network bind is refused.**
 ```bash
-python3 pcsm_console.py --listen 0.0.0.0:8099
+python3 pcsm_dashboard.py --listen 0.0.0.0:8099
 ```
 Expect: `refusing to listen on 0.0.0.0:8099 with controls enabled and no --token ...` and the command exits.
 
@@ -230,7 +230,7 @@ Expect: the state is still `finalized`.
 Press Ctrl+C in T1, then:
 ```bash
 docker rm -f pcsm-demo-pcsm pcsm-demo-src pcsm-demo-tgt
-rm -f pcsm-console-audit.jsonl
+rm -f pcsm-dashboard-audit.jsonl
 ```
 
 ---
@@ -240,5 +240,5 @@ rm -f pcsm-console-audit.jsonl
 |---|---|
 | `404 page not found` from curl | There is a typo in the URL (often a trailing `.`). |
 | A lab container suddenly exits | Usually low memory (check `docker inspect <name> --format '{{.State.OOMKilled}}'` and `dmesg`). Free some RAM and redo Part B. |
-| The page shows `421` / "unknown Host header" | You opened the console by a name other than localhost or 127.0.0.1. Add `--allow-host <that-name>`. |
+| The page shows `421` / "unknown Host header" | You opened the dashboard by a name other than localhost or 127.0.0.1. Add `--allow-host <that-name>`. |
 | `address already in use` | Something else is on 8080 or 2242. Use `--listen 127.0.0.1:8090` or PCSM `--port`. |

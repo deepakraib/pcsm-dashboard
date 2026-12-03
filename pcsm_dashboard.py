@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""PCSM Console - a small web UI to monitor and control Percona ClusterSync for MongoDB.
+"""PCSM Dashboard - a small web UI to monitor and control Percona ClusterSync for MongoDB.
 
 Single file, Python 3.8+ standard library only.
 
-    python3 pcsm_console.py --pcsm prod=http://10.0.0.5:2242 --pcsm dr=http://10.0.0.6:2242
+    python3 pcsm_dashboard.py --pcsm prod=http://10.0.0.5:2242 --pcsm dr=http://10.0.0.6:2242
     open http://127.0.0.1:8080
 
 It polls each PCSM HTTP API (/status and /metrics) in the background, keeps a
@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HISTORY_POINTS = 1440  # at 5 s per poll = 2 hours
 ACTIONS = ("start", "pause", "resume", "finalize")
 MAX_BODY = 64 * 1024  # start options are tiny; refuse anything bigger
-MAX_REPLY = 4 << 20   # cap on any PCSM reply the console reads
+MAX_REPLY = 4 << 20   # cap on any PCSM reply the dashboard reads
 METRIC_PREFIX = "percona_clustersync_mongodb_"
 METRIC_KEYS = (
     "events_read_total", "events_applied_total",
@@ -133,7 +133,7 @@ class Target:
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
-        return None  # a PCSM never redirects; do not let a hostile one point the console elsewhere
+        return None  # a PCSM never redirects; do not let a hostile one point the dashboard elsewhere
 
 
 _opener = urllib.request.build_opener(_NoRedirect)
@@ -305,7 +305,7 @@ class Server(ThreadingHTTPServer):
 def make_handler(targets, audit, token, read_only, allowed_hosts):
     failures, fail_lock = collections.deque(), threading.Lock()
     class H(BaseHTTPRequestHandler):
-        server_version = "pcsm-console"
+        server_version = "pcsm-dashboard"
         timeout = 15  # drop clients that stall mid-request
 
         def log_message(self, fmt, *a):
@@ -330,7 +330,7 @@ def make_handler(targets, audit, token, read_only, allowed_hosts):
             self.wfile.write(body)
 
         def host_ok(self):
-            # DNS-rebinding defence: only answer to the names this console is reached by.
+            # DNS-rebinding defence: only answer to the names this dashboard is reached by.
             host = (self.headers.get("Host") or "").strip().lower()
             if host.startswith("["):
                 name = host[1:host.find("]")] if "]" in host else host
@@ -338,7 +338,7 @@ def make_handler(targets, audit, token, read_only, allowed_hosts):
                 name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
             if name in allowed_hosts:
                 return True
-            self.send(421, {"ok": False, "error": "unknown Host header %r; start the console with --allow-host %s"
+            self.send(421, {"ok": False, "error": "unknown Host header %r; start the dashboard with --allow-host %s"
                             % (host[:80], name[:80] or "<name>")})
             return False
 
@@ -373,7 +373,7 @@ def make_handler(targets, audit, token, read_only, allowed_hosts):
             if not check and (not m or m.group(1) not in targets):
                 return self.send(404, {"error": "not found"})
             if read_only:
-                return self.send(403, {"ok": False, "error": "console is read-only"})
+                return self.send(403, {"ok": False, "error": "dashboard is read-only"})
             if token:
                 with fail_lock:  # global limit: at most FAIL_MAX wrong tokens per FAIL_WINDOW seconds
                     now = time.time()
@@ -382,14 +382,14 @@ def make_handler(targets, audit, token, read_only, allowed_hosts):
                     limited = len(failures) >= FAIL_MAX
                 if limited:
                     return self.send(429, {"ok": False, "error": "too many wrong tokens; try again in a minute"})
-                if not hmac.compare_digest(self.headers.get("X-Console-Token", "").encode(), token.encode()):
+                if not hmac.compare_digest(self.headers.get("X-Dashboard-Token", "").encode(), token.encode()):
                     with fail_lock:
                         failures.append(time.time())
-                    print("%s bad or missing console token from %s for %r"
+                    print("%s bad or missing dashboard token from %s for %r"
                           % (time.strftime("%Y-%m-%d %H:%M:%S"), self.client_address[0], self.path[:100]),
                           file=sys.stderr, flush=True)
                     time.sleep(1)
-                    return self.send(401, {"ok": False, "error": "bad or missing console token"})
+                    return self.send(401, {"ok": False, "error": "bad or missing dashboard token"})
             # Same-origin check: refuse cross-site form posts.
             origin = self.headers.get("Origin")
             host = self.headers.get("Host") or ""
@@ -435,7 +435,7 @@ def make_handler(targets, audit, token, read_only, allowed_hosts):
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PCSM Console</title><link rel="icon" href="data:,">
+<title>PCSM Dashboard</title><link rel="icon" href="data:,">
 <style>
 :root{--bg:#0f1419;--panel:#171d24;--line:#26303b;--fg:#e6edf3;--mut:#8b98a5;--acc:#4ea1ff;
 --ok:#3fb950;--warn:#d29922;--bad:#f85149;--pause:#a371f7}
@@ -478,7 +478,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
 .toast{position:fixed;right:16px;bottom:16px;padding:10px 14px;border-radius:6px;background:var(--panel);border:1px solid var(--line);max-width:460px;display:none}
 .mono{font-family:ui-monospace,monospace;font-size:12px}
 </style></head><body>
-<header><h1>PCSM Console</h1><small id="sub">Percona ClusterSync for MongoDB</small><span class="sp"></span>
+<header><h1>PCSM Dashboard</h1><small id="sub">Percona ClusterSync for MongoDB</small><span class="sp"></span>
 <small id="poll"></small>
 </header>
 <main>
@@ -498,11 +498,11 @@ function locked(){return cfg.tokenRequired&&!unlocked}
 function authBar(){const e=$("#auth");if(!cfg.tokenRequired||cfg.readOnly){e.style.display="none";return}e.style.display="flex";
  if(unlocked){e.className="auth ok";e.innerHTML=`<b>&#128275; Controls unlocked</b><span class="sub" style="flex-basis:auto">The token is kept only in this browser tab.</span><button id="bLock">Lock</button>`;
   $("#bLock").onclick=()=>{tok="";unlocked=false;authBar();render()};return}
- e.className="auth";e.innerHTML=`<b>&#128274; Controls are locked.</b> Enter the console token:
-  <input id="tokIn" type="password" autocomplete="off" placeholder="console token"><button class="pri" id="bUnlock">Unlock</button>
-  <span class="sub">The token is the value chosen by whoever started this console (<span class="mono">--token</span> or <span class="mono">PCSM_CONSOLE_TOKEN</span>, or printed once by <span class="mono">--generate-token</span>). Monitoring works without it.</span>`;
+ e.className="auth";e.innerHTML=`<b>&#128274; Controls are locked.</b> Enter the dashboard token:
+  <input id="tokIn" type="password" autocomplete="off" placeholder="dashboard token"><button class="pri" id="bUnlock">Unlock</button>
+  <span class="sub">The token is the value chosen by whoever started this dashboard (<span class="mono">--token</span> or <span class="mono">PCSM_DASHBOARD_TOKEN</span>, or printed once by <span class="mono">--generate-token</span>). Monitoring works without it.</span>`;
  const go=async()=>{const v=$("#tokIn").value;if(!v){toast("enter the token first",1);return}
-  let r;try{r=await fetch("/api/auth-check",{method:"POST",headers:{"X-Console-Token":v}})}catch(e){toast("console not reachable: "+e,1);return}
+  let r;try{r=await fetch("/api/auth-check",{method:"POST",headers:{"X-Dashboard-Token":v}})}catch(e){toast("dashboard not reachable: "+e,1);return}
   if(r.ok){tok=v;unlocked=true;toast("token accepted: controls unlocked");authBar();render()}else{let m="wrong token";if(r.status!==401){try{m=str((await r.json()).error)||m}catch(e){}}toast(m,1);$("#tokIn").select()}};
  $("#bUnlock").onclick=go;$("#tokIn").onkeydown=ev=>{if(ev.key==="Enter")go()}}
 const N=x=>typeof x==="number"&&isFinite(x)?x:null;
@@ -602,7 +602,7 @@ function render(){tabs();const o=over.find(x=>x.name===cur);if(!o){$("#view").in
     <button id="bResumeF" ${can.resumeF?"":"disabled"}>Resume from failure</button>
     <button class="dang" id="bFin" ${can.finalize?"":"disabled"}>Finalize…</button>
    </div>
-   ${cfg.readOnly?`<div class="hint">Console started with --read-only: controls are disabled.</div>`:locked()?`<div class="hint warn">Controls are locked: enter the console token in the bar above.</div>`:""}
+   ${cfg.readOnly?`<div class="hint">Dashboard started with --read-only: controls are disabled.</div>`:locked()?`<div class="hint warn">Controls are locked: enter the dashboard token in the bar above.</div>`:""}
    <div id="startForm" style="display:none">${startForm()}</div>
    ${finTable(st)}
   </div>
@@ -615,7 +615,7 @@ function render(){tabs();const o=over.find(x=>x.name===cur);if(!o){$("#view").in
  $("#bResumeF").onclick=()=>act("resume",{fromFailure:true});
  $("#bFin").onclick=()=>{const lag=st.lagTimeSeconds??0;
   const pu=over.find(x=>x.name===cur)?.url||"";
-  const ans=prompt(`Finalize replication on PCSM "${cur}" (${pu})?\n\nThis ends replication. Replicating again later means a new full clone.\nStop application writes on the source first. Current lag: ${lag}s.\n\n${s==="paused"||s==="finalizing"?"PCSM 1.0 only: if pcsm restarted since it paused, press Cancel, then Resume, then Finalize. Finalize after a restart blocks PCSM 1.0 until it is restarted.\n\n":""}To confirm, type this PCSM's console label: ${cur}\n(the label is the name before "=" in --pcsm ${cur}=...; it is not a MongoDB cluster name)`);
+  const ans=prompt(`Finalize replication on PCSM "${cur}" (${pu})?\n\nThis ends replication. Replicating again later means a new full clone.\nStop application writes on the source first. Current lag: ${lag}s.\n\n${s==="paused"||s==="finalizing"?"PCSM 1.0 only: if pcsm restarted since it paused, press Cancel, then Resume, then Finalize. Finalize after a restart blocks PCSM 1.0 until it is restarted.\n\n":""}To confirm, type this PCSM's dashboard label: ${cur}\n(the label is the name before "=" in --pcsm ${cur}=...; it is not a MongoDB cluster name)`);
   if(ans===null)return;if(ans.trim()===cur)act("finalize");else toast(`Finalize cancelled: you typed "${ans}", the label is "${cur}"`,1)};
  const go=$("#goStart");if(go)go.onclick=doStart;
  restoreForm(sv,can.start);const det=document.querySelector("#startForm details");if(det&&sv&&sv.det&&can.start&&sv.target===cur)det.open=true}
@@ -648,7 +648,7 @@ function auditTable(){const r=auditRows.filter(a=>a.target===cur).slice(-15).rev
  <td style="color:${a.ok?"var(--ok)":"var(--bad)"}">${a.ok?"ok":esc(a.error||"failed")}</td><td class="mono">${esc(JSON.stringify(a.body))}</td></tr>`).join("")}</table>`}
 
 async function act(action,body){const tgt=cur;try{const r=await fetch(`/api/t/${encodeURIComponent(tgt)}/${action}`,{method:"POST",
- headers:{"Content-Type":"application/json","X-Console-Token":tok},body:JSON.stringify(body||{})});
+ headers:{"Content-Type":"application/json","X-Dashboard-Token":tok},body:JSON.stringify(body||{})});
  const res=await r.json();if(r.status===401){tok="";unlocked=false;authBar()}if(res.ok){toast(`${action}: ok`);if(action==="start")formReset=true;
  if(action==="resume")setTimeout(async()=>{const o=(await j("/api/overview")).find(x=>x.name===tgt);
   if(o&&o.status&&o.status.state==="failed")toast(`${tgt}: resume was accepted, but PCSM failed again: ${str(o.status.error||o.status.info)}`,1)},2500)}else toast(`${action} failed: ${str(res.error||r.status)}${res.message?" - "+str(res.message):""}`,1)}catch(e){toast(String(e),1)}
@@ -658,8 +658,8 @@ async function loadHist(){const c=cur;if(!c)return;const h=await j(`/api/t/${enc
 async function refresh(){try{over=await j("/api/overview");auditRows=await j("/api/audit");if(!cur&&over.length)cur=over[0].name;await loadHist();
  $("#poll").textContent="updated "+new Date().toLocaleTimeString();
  if(!document.activeElement||!["INPUT","TEXTAREA"].includes(document.activeElement.tagName)||$("#startForm")?.style.display==="none")render();else tabs()}
- catch(e){$("#poll").textContent="console offline"}}
-(async function boot(){try{cfg=await j("/api/config")}catch(e){$("#poll").textContent="console offline, retrying";setTimeout(boot,5000);return}authBar();refresh();setInterval(refresh,5000)})();
+ catch(e){$("#poll").textContent="dashboard offline"}}
+(async function boot(){try{cfg=await j("/api/config")}catch(e){$("#poll").textContent="dashboard offline, retrying";setTimeout(boot,5000);return}authBar();refresh();setInterval(refresh,5000)})();
 </script></body></html>"""
 
 _script = re.search(r"<script>(.*?)</script>", PAGE, re.S).group(1)
@@ -669,30 +669,30 @@ CSP = ("default-src 'none'; script-src 'sha256-%s'; style-src 'unsafe-inline'; c
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Web console for Percona ClusterSync for MongoDB", allow_abbrev=False)
+    ap = argparse.ArgumentParser(description="Web dashboard for Percona ClusterSync for MongoDB", allow_abbrev=False)
     ap.add_argument("--pcsm", action="append", metavar="NAME=URL",
                     help="PCSM HTTP API to watch, e.g. prod=http://10.0.0.5:2242 (repeatable). "
                          "Default: local=http://localhost:2242")
-    ap.add_argument("--listen", default="127.0.0.1:8080", help="address:port for the console (default 127.0.0.1:8080)")
+    ap.add_argument("--listen", default="127.0.0.1:8080", help="address:port for the dashboard (default 127.0.0.1:8080)")
     ap.add_argument("--interval", type=float, default=5.0, help="poll interval in seconds (default 5)")
-    ap.add_argument("--token", default=os.environ.get("PCSM_CONSOLE_TOKEN", ""),
-                    help="require this token for control actions (or env PCSM_CONSOLE_TOKEN)")
+    ap.add_argument("--token", default=os.environ.get("PCSM_DASHBOARD_TOKEN", ""),
+                    help="require this token for control actions (or env PCSM_DASHBOARD_TOKEN)")
     ap.add_argument("--generate-token", action="store_true",
                     help="create a random token for control actions and print it once at startup")
     ap.add_argument("--read-only", action="store_true", help="monitor only, refuse all control actions")
     ap.add_argument("--allow-host", action="append", default=[], metavar="NAME",
-                    help="extra host name/IP the browser uses to reach the console (repeatable); "
+                    help="extra host name/IP the browser uses to reach the dashboard (repeatable); "
                          "localhost, 127.0.0.1, ::1 and the --listen address are always allowed")
     ap.add_argument("--insecure-no-token", action="store_true",
                     help="allow controls on a non-loopback --listen address without --token (not recommended)")
-    ap.add_argument("--audit-log", default="pcsm-console-audit.jsonl", help="file for the action log ('' to disable)")
+    ap.add_argument("--audit-log", default="pcsm-dashboard-audit.jsonl", help="file for the action log ('' to disable)")
     a = ap.parse_args()
 
     token_src = "--token" if any(x == "--token" or x.startswith("--token=") for x in sys.argv) else (
-        "PCSM_CONSOLE_TOKEN" if a.token else "")
+        "PCSM_DASHBOARD_TOKEN" if a.token else "")
     if a.generate_token:
         if a.token:
-            sys.exit("use either --generate-token or --token / PCSM_CONSOLE_TOKEN, not both")
+            sys.exit("use either --generate-token or --token / PCSM_DASHBOARD_TOKEN, not both")
         a.token, token_src = secrets.token_urlsafe(18), "generated"
     if a.token and not re.match(r"^[\x21-\x7e]+$", a.token):
         sys.exit("the token must be printable ASCII without spaces")
@@ -734,7 +734,7 @@ def main():
     if a.token and len(a.token) < 16:
         print("WARNING: the token is shorter than 16 characters; prefer --generate-token.", file=sys.stderr)
     if not loopback and a.token:
-        print("NOTE: the console has no TLS; the token crosses the network in clear text. "
+        print("NOTE: the dashboard has no TLS; the token crosses the network in clear text. "
               "Prefer an SSH tunnel or a TLS reverse proxy.", file=sys.stderr)
     allowed = {"localhost", "127.0.0.1", "::1"} | ({host.lower()} if host and host not in ("0.0.0.0", "::") else set())
     allowed |= {(h.lower()[1:h.find("]")] if h.startswith("[") and "]" in h else
@@ -751,7 +751,7 @@ def main():
         srv = Server((host, int(port)),
                                   make_handler(targets, audit, a.token, a.read_only, allowed))
     except OSError as e:
-        sys.exit("cannot listen on %s: %s. Is another console still running (check for a job suspended "
+        sys.exit("cannot listen on %s: %s. Is another dashboard still running (check for a job suspended "
                  "with Ctrl+Z: run 'jobs')? Or pick another port with --listen 127.0.0.1:<port>." % (a.listen, e.strerror))
     if a.read_only:
         print("Mode: read-only (control actions disabled)", flush=True)
@@ -761,7 +761,7 @@ def main():
         print("Control actions need the token set via %s" % token_src, flush=True)
     else:
         print("Control actions are open to anyone who can open this page (no token set)", flush=True)
-    print("PCSM Console on http://%s  watching: %s" % (a.listen, ", ".join(
+    print("PCSM Dashboard on http://%s  watching: %s" % (a.listen, ", ".join(
         "%s=%s" % (t.name, t.url) for t in targets.values())), flush=True)
     try:
         srv.serve_forever()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Renamed from PCSM Console to **PCSM Dashboard**: the script is now `pcsm_dashboard.py`, the token variable `PCSM_DASHBOARD_TOKEN`, the token header `X-Dashboard-Token`, and the default audit log `pcsm-dashboard-audit.jsonl`.
+
 ## 0.1.0 (first public release)
 
 - Monitor one or more PCSM instances: state, lag, events, apply rate, initial clone progress and ETA, 2-hour charts, finalization details, HA role.

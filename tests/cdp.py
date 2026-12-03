@@ -41,7 +41,7 @@ class WS:
 
 class Browser:
     def __init__(self, port=9333):
-        self.profile = tempfile.mkdtemp(prefix="pcsm-console-cdp-")
+        self.profile = tempfile.mkdtemp(prefix="pcsm-dashboard-cdp-")
         self.p = subprocess.Popen(["google-chrome", "--headless=new", "--disable-gpu", "--no-sandbox",
             "--remote-debugging-port=%d" % port, "--user-data-dir=" + self.profile,
             "--window-size=1400,1600",

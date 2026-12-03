@@ -1,7 +1,7 @@
 import json, sys, time, urllib.request
 from cdp import Browser
 
-CONSOLE = "http://127.0.0.1:8101/"
+DASHBOARD = "http://127.0.0.1:8101/"
 MOCK = "http://127.0.0.1:2401"
 OUT = sys.argv[1]
 R = []
@@ -30,7 +30,7 @@ BTN = "JSON.stringify(Object.fromEntries(['bStart','bPause','bResume','bResumeF'
 
 def show(status, wait=1.6):
     setm(status=status, mode="normal"); time.sleep(wait)
-    b.goto(CONSOLE, 2.0)
+    b.goto(DASHBOARD, 2.0)
     return json.loads(b.js(BTN)), b.js("document.getElementById('view').innerText")
 
 
@@ -95,13 +95,13 @@ chk("hostile types: no injected markup", b.js("window.__y") is None and b.js("do
 chk("hostile types: page still renders", "0 members" in txt and "raw /status" in txt.lower(), txt[-300:])
 # objects with a "toString" key (String(x) throws on them) must not break rendering
 _, txt = show(st("failed", error={"toString": 1}, info={"toString": 1}, role={"toString": 1}, group={"members": [{"toString": 1}]}, initialSync={"cloneCompleted": True}))
-chk("toString objects from PCSM -> page renders", "console offline" not in b.js("document.getElementById('poll').innerText") and "toString" in txt, txt[:300])
+chk("toString objects from PCSM -> page renders", "dashboard offline" not in b.js("document.getElementById('poll').innerText") and "toString" in txt, txt[:300])
 # NaN from PCSM must not break the page (Python json would pass it through as invalid JSON)
 _, txt = show(st("running", lagTimeSeconds=float("nan")))
-chk("NaN from PCSM -> console does not go offline", "console offline" not in b.js("document.getElementById('poll').innerText"), txt[:300])
+chk("NaN from PCSM -> dashboard does not go offline", "dashboard offline" not in b.js("document.getElementById('poll').innerText"), txt[:300])
 
 # unreachable tab
-setm(mode="hang"); time.sleep(7); b.goto(CONSOLE, 2.0)
+setm(mode="hang"); time.sleep(7); b.goto(DASHBOARD, 2.0)
 txt = b.js("document.getElementById('tabs').innerText")
 chk("unreachable tab shows down", "down" in txt, txt)
 v = b.js("document.getElementById('view').innerText")
@@ -188,7 +188,7 @@ b.js("document.getElementById('bResumeF').click()"); time.sleep(4.5)
 chk("resume-then-failed warning", "PCSM failed again: oplog history is lost" in b.js("document.getElementById('toast').innerText"), b.js("document.getElementById('toast').innerText"))
 
 # HA standby (409 not_active)
-setm(mode="standby"); time.sleep(2); b.goto(CONSOLE, 2.0)
+setm(mode="standby"); time.sleep(2); b.goto(DASHBOARD, 2.0)
 v = b.js("document.getElementById('view').innerText")
 chk("standby state + hint", "STANDBY" in v and "Commands are accepted only by the ACTIVE instance" in v, v[:500])
 chk("standby: State card shows PCSM's message, not not_active", "not_active" not in b.js("[...document.querySelectorAll('.card')].find(c=>c.querySelector('h3')?.textContent==='State').textContent"), b.js("[...document.querySelectorAll('.card')].find(c=>c.querySelector('h3')?.textContent==='State').textContent"))
@@ -199,14 +199,14 @@ chk("standby action toast shows message", "not_active - This instance is STANDBY
 setm(mode="normal")
 
 
-# ---- token lock bar (console on 8102 requires token "s3cret") ----
+# ---- token lock bar (dashboard on 8102 requires token "s3cret") ----
 setm(mode="normal", status=st("idle"))
-for _ in range(40):  # the 8102 console polls every 5 s: wait until it has seen "idle"
+for _ in range(40):  # the 8102 dashboard polls every 5 s: wait until it has seen "idle"
     if json.load(urllib.request.urlopen("http://127.0.0.1:8102/api/overview"))[0].get("status", {}).get("state") == "idle": break
     time.sleep(0.5)
 b.goto("http://127.0.0.1:8102/", 2.2)
 bar = b.js("document.getElementById('auth').innerText")
-chk("lock bar visible + explains token source", "Controls are locked" in bar and "PCSM_CONSOLE_TOKEN" in bar and "--generate-token" in bar, bar)
+chk("lock bar visible + explains token source", "Controls are locked" in bar and "PCSM_DASHBOARD_TOKEN" in bar and "--generate-token" in bar, bar)
 chk("locked: Start disabled", json.loads(b.js(BTN))["bStart"] is False)
 chk("locked: note in Controls", "Controls are locked" in b.js("document.getElementById('view').innerText"))
 b.js("document.getElementById('tokIn').value='nope';document.getElementById('bUnlock').click()"); time.sleep(2)
@@ -220,7 +220,7 @@ chk("unlocked action sends token and reaches PCSM", [c[0] for c in calls()[n0:]]
 b.js("document.getElementById('bLock').click()"); time.sleep(0.5)
 chk("Lock -> locked again", "Controls are locked" in b.js("document.getElementById('auth').innerText") and json.loads(b.js(BTN))["bStart"] is False)
 b.goto("http://127.0.0.1:8101/", 2.0)
-chk("no-token console: no lock bar", b.js("getComputedStyle(document.getElementById('auth')).display") == "none")
+chk("no-token dashboard: no lock bar", b.js("getComputedStyle(document.getElementById('auth')).display") == "none")
 
 # action log rendered
 chk("action log rows", b.js("document.querySelectorAll('#view table tr').length") > 3)

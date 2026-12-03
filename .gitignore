@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
-# action log written by the console (contains client IPs and actions)
-pcsm-console-audit.jsonl
+# action log written by the dashboard (contains client IPs and actions)
+pcsm-dashboard-audit.jsonl
 *.jsonl
 # test output
 *.png

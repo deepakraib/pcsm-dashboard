@@ -16,12 +16,14 @@ import collections
 import hashlib
 import hmac
 import secrets
+import signal
 import json
 import math
 import os
 import re
 import socket
 import stat
+import subprocess
 import sys
 import threading
 import time
@@ -121,6 +123,7 @@ class Target:
         self.last_poll = 0.0
         self.history = collections.deque(maxlen=HISTORY_POINTS)
         self.prev = None            # (t, eventsApplied, eventsRead, clonedBytes)
+        self.log = None             # LogSource, when --pcsm-log is given
 
     def snapshot(self):
         with self.lock:
@@ -128,6 +131,7 @@ class Target:
                 "name": self.name, "url": self.url, "reachable": self.reachable,
                 "error": self.error, "lastPoll": self.last_poll,
                 "status": self.status, "metrics": self.metrics,
+                "logSource": self.log.spec if self.log else None,
             }
 
 
@@ -280,6 +284,179 @@ class Audit:
             return list(self.recent)
 
 
+LOG_LINES = 2000        # PCSM log lines kept per target
+LOG_LINE_MAX = 4096     # longer lines are cut
+LOG_FIRST = 500         # lines read back when the dashboard starts
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_URI_CRED = re.compile(r"(mongodb(?:\+srv)?://)[^@/\s\"']+@", re.I)
+_CONSOLE = re.compile(r"^(\d{4}-\d\d-\d\dT\S+)\s+(TRC|DBG|INF|WRN|ERR|FTL|PNC)\s+(.*)$", re.S)
+_LEVELS = {"trace": "TRC", "debug": "DBG", "info": "INF", "warn": "WRN", "warning": "WRN",
+           "error": "ERR", "fatal": "FTL", "panic": "PNC"}
+_JOURNAL_PRIO = {0: "FTL", 1: "FTL", 2: "FTL", 3: "ERR", 4: "WRN", 5: "INF", 6: "INF", 7: "DBG"}
+
+
+def log_entry(raw, prio=None):
+    """One PCSM log line (console or --log-json format) -> {"t", "l", "m"}; passwords in URIs are masked."""
+    s = _ANSI.sub("", raw).replace("\r", "").rstrip("\n")
+    t, lvl, msg = "", "", s
+    if s.startswith("{"):
+        try:
+            d = loads(s)
+        except ValueError:
+            d = None
+        if isinstance(d, dict):
+            t = text(d.pop("time", ""), 40)
+            lvl = _LEVELS.get(str(d.pop("level", "")).lower(), "")
+            msg = text(d.pop("message", ""), LOG_LINE_MAX)
+            extra = " ".join("%s=%s" % (k, text(v, 300)) for k, v in d.items())
+            msg = (msg + " " + extra).strip()
+    else:
+        m = _CONSOLE.match(s)
+        if m:
+            t, lvl, msg = m.groups()
+    if not lvl:
+        if prio is not None:
+            lvl = _JOURNAL_PRIO.get(prio, "")
+        elif re.match(r"^(Error|panic):", msg):
+            lvl = "ERR"
+    msg = _URI_CRED.sub(r"\1***@", msg)
+    if len(msg) > LOG_LINE_MAX:
+        msg = msg[:LOG_LINE_MAX] + "…"
+    return {"t": t, "l": lvl, "m": msg}
+
+
+class LogSource:
+    """Follows one PCSM's log: docker:CONTAINER, journal:UNIT or file:PATH (fixed at startup, never from a request)."""
+
+    def __init__(self, spec):
+        kind, _, arg = spec.partition(":")
+        if kind not in ("docker", "journal", "file") or not arg:
+            raise ValueError("log source must be docker:CONTAINER, journal:UNIT or file:PATH (got %r)" % spec)
+        if kind in ("docker", "journal") and not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.@:-]*$", arg):
+            raise ValueError("bad %s name %r" % (kind, arg))
+        self.spec, self.kind, self.arg = spec, kind, arg
+        self.lock = threading.Lock()
+        self.lines = collections.deque(maxlen=LOG_LINES)
+        self.seq = 0
+        self.state = "starting"
+        self.cursor = None   # docker: last timestamp; journal: last __CURSOR
+        self.proc = None
+
+    def add(self, raw, prio=None):
+        e = log_entry(raw, prio)
+        with self.lock:
+            self.seq += 1
+            e["s"] = self.seq
+            self.lines.append(e)
+            self.state = "ok"
+
+    def set_state(self, s):
+        with self.lock:
+            self.state = s
+
+    def since(self, after):
+        with self.lock:
+            return {"source": self.spec, "state": self.state, "last": self.seq,
+                    "lines": [e for e in self.lines if e["s"] > after]}
+
+    def run(self):
+        while True:
+            try:
+                self._file() if self.kind == "file" else self._command()
+            except Exception as e:  # keep following; show the reason in the page
+                self.set_state("error: %s" % e)
+            if not (self.kind == "file" and self.cursor == -1):  # a rotated file is reopened at once
+                time.sleep(5)
+
+    def _command(self):
+        if self.kind == "docker":
+            cmd = ["docker", "logs", "--follow", "--timestamps"]
+            cmd += ["--since", self.cursor] if self.cursor else ["--tail", str(LOG_FIRST)]
+            cmd.append(self.arg)
+        else:
+            cmd = ["journalctl", "--unit", self.arg, "--follow", "--output", "json", "--no-pager"]
+            cmd += ["--after-cursor", self.cursor] if self.cursor else ["--lines", str(LOG_FIRST)]
+        try:
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as e:
+            raise OSError("cannot run %s: %s" % (cmd[0], e.strerror or e))
+        self.proc, tail = p, collections.deque(maxlen=3)
+        for raw in iter(lambda: p.stdout.readline(LOG_LINE_MAX * 2), b""):  # bounded read per line
+            raw = raw.decode("utf-8", "replace")
+            if self.kind == "docker":
+                ts, sp, rest = raw.partition(" ")
+                if sp and re.match(r"^\d{4}-\d\d-\d\dT[\d:.]+Z$", ts):
+                    if self.cursor and ts <= self.cursor:
+                        continue  # already shown before docker logs was restarted
+                    self.cursor = ts
+                    self.add(rest)
+                else:
+                    tail.append(raw.strip())  # docker's own error, e.g. "No such container"
+            else:
+                try:
+                    d = loads(raw)
+                except ValueError:
+                    tail.append(raw.strip())
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                self.cursor = d.get("__CURSOR") if isinstance(d.get("__CURSOR"), str) else self.cursor
+                m = d.get("MESSAGE")
+                if isinstance(m, list):  # journald sends non-UTF-8 messages as byte arrays
+                    m = bytes(x for x in m if isinstance(x, int) and 0 <= x < 256).decode("utf-8", "replace")
+                try:
+                    prio = int(d.get("PRIORITY"))
+                except (TypeError, ValueError):
+                    prio = None
+                if isinstance(m, str):
+                    self.add(m, prio)
+        code = p.wait()
+        why = " / ".join(x for x in tail if x) or "exit code %s" % code
+        if self.kind == "docker" and code == 0:
+            self.set_state("container stopped; waiting for it to start again")
+        else:
+            self.set_state("error: %s ended: %s" % (cmd[0], why[:300]))
+
+    def _file(self):
+        try:
+            f = open(self.arg, "rb")
+        except OSError as e:
+            raise OSError("cannot open %s: %s" % (self.arg, e.strerror or e))
+        with f:
+            ino = os.fstat(f.fileno()).st_ino
+            if self.cursor is None:  # first open: show only the end of the file
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - LOG_FIRST * 300))
+                if f.tell():
+                    f.readline()  # drop the partial first line
+            elif self.cursor == ino:
+                f.seek(0, os.SEEK_END)
+            self.cursor = ino
+            self.set_state("ok")
+            buf = b""
+            while True:
+                chunk = f.read(65536)
+                if chunk:
+                    buf += chunk
+                    *full, buf = buf.split(b"\n")
+                    for raw in full:
+                        self.add(raw[:LOG_LINE_MAX * 2].decode("utf-8", "replace"))
+                    if len(buf) > LOG_LINE_MAX * 2:
+                        self.add(buf.decode("utf-8", "replace"))
+                        buf = b""
+                    continue
+                time.sleep(1)
+                try:
+                    st = os.stat(self.arg)
+                except OSError:
+                    continue  # being rotated
+                if st.st_ino != ino:
+                    self.cursor = -1  # rotated: read the new file from its start
+                    return
+                if st.st_size < f.tell():
+                    f.seek(0)  # truncated (copytruncate)
+
+
 FAIL_MAX, FAIL_WINDOW = 10, 60.0
 MAX_CLIENTS = 64
 
@@ -362,6 +539,17 @@ def make_handler(targets, audit, token, read_only, allowed_hosts):
                 with t.lock:
                     hist = list(t.history)
                 return self.send(200, hist)
+            m = re.match(r"^/api/t/([^/]+)/logs$", p)
+            if m and m.group(1) in targets:
+                t = targets[m.group(1)]
+                if not t.log:
+                    return self.send(200, {"source": None, "state": "not configured", "last": 0, "lines": []})
+                q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                try:
+                    after = int(q.get("after", ["0"])[0])
+                except ValueError:
+                    after = 0
+                return self.send(200, t.log.since(after))
             self.send(404, {"error": "not found"})
 
         def do_POST(self):
@@ -542,6 +730,11 @@ pre{background:var(--bg2);border:1px solid var(--line);border-radius:10px;paddin
  max-width:480px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:tin .25s ease}
 @keyframes tin{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.log{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 0;overflow:auto;height:340px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5}
+.ll{padding:0 12px;white-space:pre-wrap;word-break:break-word}.ll:hover{background:var(--panel2)}
+.ll .lt{color:var(--mut);margin-right:8px}.ll .lv{display:inline-block;width:3.2em;font-weight:700;color:var(--mut)}
+.ll.L-WRN .lv{color:var(--warn)}.ll.L-ERR,.ll.L-FTL,.ll.L-PNC{background:color-mix(in srgb,var(--bad) 8%,transparent)}.ll.L-ERR .lv,.ll.L-FTL .lv,.ll.L-PNC .lv{color:var(--bad)}.ll.L-INF .lv{color:var(--ok)}
+.logbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.logbar input[type=search]{flex:1;min-width:160px}.logbar select{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);color:var(--fg)}.logbar label{white-space:nowrap}
 .copy{margin-left:auto;padding:3px 9px;font-size:11px;border-radius:7px;text-transform:none;letter-spacing:0}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:0 0 24px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -555,6 +748,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:0 0 24px}
 <div class="tabs" id="tabs"></div>
 <div class="auth" id="auth" style="display:none"></div>
 <div id="view"></div>
+<div id="logs"></div>
 </main>
 <footer>Community project · not an official Percona product</footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -636,7 +830,7 @@ function chartHover(){const tip=$("#tip");
 function tabs(){$("#tabs").innerHTML=over.map(o=>{const s=o.reachable?(o.status?.state||"?"):"down";
  const lag=o.reachable?N(O(o.status)?.lagTimeSeconds):null;
  return`<div class="tab ${o.name===cur?"on":""}" data-n="${esc(o.name)}" tabindex="0" role="tab" aria-selected="${o.name===cur}"><span class="dot ${s==="running"?"run":""}" style="background:${o.reachable?COL[s]||"var(--mut)":"var(--bad)"};color:${o.reachable?COL[s]||"var(--mut)":"var(--bad)"}"></span><b>${esc(o.name)}</b> <small>${esc(s)}${lag!=null?" · lag "+fmtDur(lag):""}</small></div>`}).join("");
- document.querySelectorAll(".tab").forEach(e=>{e.onclick=async()=>{if(e.dataset.n===cur)return;lastForm=saveForm();cur=e.dataset.n;hist=[];render();await loadHist();render()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();e.click()}}})}
+ document.querySelectorAll(".tab").forEach(e=>{e.onclick=async()=>{if(e.dataset.n===cur)return;lastForm=saveForm();cur=e.dataset.n;hist=[];render();logShell();loadLogs().catch(()=>{});await loadHist();render()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();e.click()}}})}
 
 const RESET=`stop pcsm, run <span class="mono">pcsm reset --target &lt;target-uri&gt;</span>, start pcsm, then <b>Start</b> (full re-clone)`;
 function cloneErr(st){return st.state==="failed"&&!!st.initialSync?.cloneCompleted&&/^((start )?clone|start change replication)\b/.test(String(st.error||""))}
@@ -714,7 +908,7 @@ function render(){tabs();const o=over.find(x=>x.name===cur);if(!o){$("#view").in
   </div>
   <div class="card"><h3>${ico("code")}Raw /status<button class="copy" id="bCopy" title="Copy the raw /status JSON">Copy</button></h3><pre>${esc(JSON.stringify(o.status||{},null,2))}</pre></div>
  </div>
- <div class="card" style="margin-top:14px"><h3>${ico("list")}Action log</h3>${auditTable()}</div>`;
+ <div class="card" style="margin-top:14px"><h3>${ico("list")}Dashboard actions</h3><div class="sub" style="margin:-4px 0 8px">Start, pause, resume and finalize requests sent from this dashboard (audit trail). PCSM's own log is in the PCSM log card below.</div>${auditTable()}</div>`;
  chartHover();
  $("#bCopy").onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(o.status||{},null,2));toast("raw /status copied")}catch(e){toast("copy failed: "+e,1)}};
  $("#bStart").onclick=()=>{const f=$("#startForm");f.style.display=f.style.display==="none"?"block":"none"};
@@ -752,7 +946,7 @@ function doStart(){const lines=id=>$(id).value.split(/[\n,]/).map(x=>x.trim()).f
 function finTable(st){const f=st.finalization;if(!f)return"";const u=f.unsuccessfulIndexes||[];
  return`<h3 style="margin-top:18px">${ico("flag")}Finalization</h3><div class="sub">started ${esc(f.startedAt||"–")} · completed ${esc(f.completedAt||(f.completed?"yes":"in progress"))}</div>
  ${u.length?`<table><tr><th>Namespace</th><th>Index</th><th>Type</th><th>Keys</th><th>Reason</th></tr>${u.map(i=>`<tr><td>${esc(i.namespace)}</td><td>${esc(i.indexName)}</td><td>${esc(i.type)}</td><td class="mono">${esc(JSON.stringify(i.keys))}</td><td>${esc(i.reason)}</td></tr>`).join("")}</table>`:""}`}
-function auditTable(){const r=auditRows.filter(a=>a.target===cur).slice(-15).reverse();if(!r.length)return`<div class="sub">No actions yet.</div>`;
+function auditTable(){const r=auditRows.filter(a=>a.target===cur).slice(-15).reverse();if(!r.length)return`<div class="sub">No actions sent from this dashboard yet.</div>`;
  return`<table><tr><th>When</th><th>Action</th><th>From</th><th>Result</th><th>Body</th></tr>${r.map(a=>`<tr><td>${N(a.t)!=null?new Date(a.t*1000).toLocaleString():"–"}</td><td>${esc(a.action)}</td><td>${esc(a.client)}</td>
  <td><span class="pill ${a.ok?"ok":"bad"}">${a.ok?"ok":esc(a.error||"failed")}</span></td><td class="mono">${esc(JSON.stringify(a.body))}</td></tr>`).join("")}</table>`}
 
@@ -763,8 +957,37 @@ async function act(action,body){const tgt=cur;try{const r=await fetch(`/api/t/${
   if(o&&o.status&&o.status.state==="failed")toast(`${tgt}: resume was accepted, but PCSM failed again: ${str(o.status.error||o.status.info)}`,1)},2500)}else toast(`${action} failed: ${str(res.error||r.status)}${res.message?" - "+str(res.message):""}`,1)}catch(e){toast(String(e),1)}
  setTimeout(refresh,700)}
 
+const LOGS={},LV={all:null,warn:["WRN","ERR","FTL","PNC"],err:["ERR","FTL","PNC"]};let logFor=null,logLv="all",logQ="",logFollow=true,logHidePoll=true;
+function logShell(){const e=$("#logs"),o=over.find(x=>x.name===cur);if(!o){e.innerHTML="";logFor=null;return}if(logFor===cur)return;logFor=cur;
+ e.innerHTML=`<div class="card" style="margin-top:14px"><h3>${ico("list")}PCSM log<span class="sub mono" id="logSrc" style="margin-left:8px;text-transform:none;letter-spacing:0"></span><button class="copy" id="bLogCopy" title="Copy the lines shown">Copy</button></h3>
+ <div id="logBody"></div></div>`;
+ $("#bLogCopy").onclick=async()=>{try{await navigator.clipboard.writeText(shown().map(x=>[x.t,x.l,x.m].filter(Boolean).join(" ")).join("\n"));toast("log lines copied")}catch(err){toast("copy failed: "+err,1)}};
+ drawLogs(true)}
+function shown(){const L=LOGS[cur];if(!L)return[];const lv=LV[logLv],q=logQ.toLowerCase();
+ return L.lines.filter(x=>(!lv||lv.includes(x.l))&&!(logHidePoll&&/^GET \/(status|metrics)\b/.test(x.m))&&(!q||(x.m+" "+x.l).toLowerCase().includes(q)))}
+function drawLogs(full){const L=LOGS[cur],b=$("#logBody");if(!b)return;
+ if(!L||!L.source){b.innerHTML=`<div class="hint"><span class="hi">${ico("info")}</span><div>${L?"":"Loading… "}PCSM's log is not connected for <b>${esc(cur)}</b>. Restart the dashboard with <span class="mono">--pcsm-log ${esc(cur)}=docker:&lt;container&gt;</span>, <span class="mono">journal:&lt;unit&gt;</span> or <span class="mono">file:&lt;path&gt;</span>. The log is read on the dashboard host, so PCSM must run on the same host (or write to a file it can read).</div></div>`;$("#logSrc").textContent="";return}
+ $("#logSrc").textContent=L.source+(L.state==="ok"?"":" · "+L.state);
+ if(full||!$("#logList")){b.innerHTML=`<div class="logbar"><select id="logLv" aria-label="Level"><option value="all">All levels</option><option value="warn">Warnings and errors</option><option value="err">Errors only</option></select>
+  <input type="search" id="logQ" placeholder="Filter text, e.g. error or a namespace" aria-label="Filter"><label class="sub" title="Hide the GET /status and /metrics requests (mostly this dashboard's own polling)"><input type="checkbox" id="logP"> Hide /status polls</label><label class="sub"><input type="checkbox" id="logF"> Follow</label><span class="sub" id="logN"></span></div><div class="log" id="logList" tabindex="0"></div>`;
+  $("#logLv").value=logLv;$("#logQ").value=logQ;$("#logF").checked=logFollow;$("#logP").checked=logHidePoll;$("#logP").onchange=e=>{logHidePoll=e.target.checked;drawLines()};
+  $("#logLv").onchange=e=>{logLv=e.target.value;drawLines()};$("#logQ").oninput=e=>{logQ=e.target.value;drawLines()};$("#logF").onchange=e=>{logFollow=e.target.checked;if(logFollow)drawLines()};
+  $("#logList").onscroll=e=>{const l=e.target,atEnd=l.scrollHeight-l.scrollTop-l.clientHeight<24;if(atEnd!==logFollow){logFollow=atEnd;$("#logF").checked=atEnd}}}
+ drawLines()}
+function lineHtml(x){let t=x.t||"";const d=t?new Date(t):null;const tt=d&&!isNaN(d)?d.toLocaleTimeString([], {hour12:false})+"."+String(d.getMilliseconds()).padStart(3,"0"):t;
+ return`<div class="ll L-${esc(x.l||"x")}"><span class="lt" title="${esc(t)}">${esc(tt)}</span><span class="lv">${esc(x.l||"")}</span>${esc(x.m)}</div>`}
+function drawLines(){const l=$("#logList");if(!l)return;const v=shown(),L=LOGS[cur];
+ l.innerHTML=v.length?v.map(lineHtml).join(""):`<div class="ll sub">${L.lines.length?"No lines match the filter.":"No log lines yet."}</div>`;
+ $("#logN").textContent=`${v.length} of ${L.lines.length} lines`;if(logFollow)l.scrollTop=l.scrollHeight}
+async function loadLogs(){const c=cur;if(!c)return;const L=LOGS[c]||(LOGS[c]={last:0,lines:[],source:null,state:""});
+ const r=await j(`/api/t/${encodeURIComponent(c)}/logs?after=${L.last}`);if(!O(r))return;
+ const last=N(r.last)??0;if(last<L.last){L.last=0;L.lines=[];return loadLogs()}  // dashboard restarted
+ const add=A(r.lines).filter(O).map(x=>({s:N(x.s)??0,t:str(x.t||""),l:str(x.l||""),m:str(x.m??"")}));
+ const changed=add.length||L.source!==(r.source==null?null:str(r.source))||L.state!==str(r.state||"");
+ L.source=r.source==null?null:str(r.source);L.state=str(r.state||"");L.last=last;if(add.length)L.lines=L.lines.concat(add).slice(-2000);
+ if(c===cur&&changed)drawLogs(false)}
 async function loadHist(){const c=cur;if(!c)return;const h=await j(`/api/t/${encodeURIComponent(c)}/history`);if(c===cur)hist=h}
-async function refresh(){try{over=await j("/api/overview");auditRows=await j("/api/audit");if(!cur&&over.length)cur=over[0].name;await loadHist();
+async function refresh(){try{over=await j("/api/overview");auditRows=await j("/api/audit");if(!cur&&over.length)cur=over[0].name;await loadHist();logShell();loadLogs().catch(()=>{});
  $("#poll").textContent="Live · updated "+new Date().toLocaleTimeString();$("#live").className="live";
  if(!document.activeElement||!["INPUT","TEXTAREA"].includes(document.activeElement.tagName)||$("#startForm")?.style.display==="none")render();else tabs()}
  catch(e){$("#poll").textContent="dashboard offline";$("#live").className="live off"}}
@@ -795,6 +1018,9 @@ def main():
                          "localhost, 127.0.0.1, ::1 and the --listen address are always allowed")
     ap.add_argument("--insecure-no-token", action="store_true",
                     help="allow controls on a non-loopback --listen address without --token (not recommended)")
+    ap.add_argument("--pcsm-log", action="append", default=[], metavar="NAME=SOURCE",
+                    help="show this PCSM's log in the page (repeatable). SOURCE is docker:CONTAINER, "
+                         "journal:UNIT or file:PATH, read on the dashboard host, e.g. prod=docker:pcsm")
     ap.add_argument("--audit-log", default="pcsm-dashboard-audit.jsonl", help="file for the action log ('' to disable)")
     a = ap.parse_args()
 
@@ -828,6 +1054,18 @@ def main():
             sys.exit("duplicate --pcsm name: %s" % name)
         targets[name] = Target(name, url)
 
+    for spec in a.pcsm_log:
+        name, sep, src = spec.partition("=")
+        if not sep or name not in targets:
+            sys.exit("--pcsm-log %s: expected NAME=SOURCE where NAME is a --pcsm name (%s)"
+                     % (spec, ", ".join(targets)))
+        if targets[name].log:
+            sys.exit("duplicate --pcsm-log for %s" % name)
+        try:
+            targets[name].log = LogSource(src)
+        except ValueError as e:
+            sys.exit("--pcsm-log %s: %s" % (spec, e))
+
     if not 0.5 <= a.interval <= 3600:  # also rejects nan and inf
         sys.exit("--interval must be between 0.5 and 3600 seconds")
     host, _, port = a.listen.rpartition(":")
@@ -855,6 +1093,9 @@ def main():
     except OSError as e:
         sys.exit("cannot use audit log %s: %s" % (a.audit_log, e.strerror or e))
     threading.Thread(target=poller, args=(targets, a.interval), daemon=True).start()
+    for t in targets.values():
+        if t.log:
+            threading.Thread(target=t.log.run, daemon=True).start()
     if ":" in host:
         Server.address_family = socket.AF_INET6
     try:
@@ -873,10 +1114,17 @@ def main():
         print("Control actions are open to anyone who can open this page (no token set)", flush=True)
     print("PCSM Dashboard on http://%s  watching: %s" % (a.listen, ", ".join(
         "%s=%s" % (t.name, t.url) for t in targets.values())), flush=True)
+    def stop(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        for t in targets.values():  # do not leave docker logs / journalctl followers behind
+            if t.log and t.log.proc and t.log.proc.poll() is None:
+                t.log.proc.terminate()
 
 
 if __name__ == "__main__":

@@ -45,7 +45,13 @@ Requirements: Python 3.8 or newer, and network access from this host to the PCSM
 - Start with include/exclude namespaces, pause-on-initial-sync, and clone/replication tuning (PCSM 0.8+)
 - Pause, Resume, Resume from failure, and Finalize (you must type the target name to confirm)
 - Buttons follow PCSM's state rules (checked against the PCSM 1.0 and 1.1 source and binaries). PCSM still has the final say, and any refusal is shown.
-- Every action is written to an audit log (`pcsm-dashboard-audit.jsonl`)
+- Every action is written to an audit log (`pcsm-dashboard-audit.jsonl`), shown in the **Dashboard actions** card
+
+**PCSM log** (optional, `--pcsm-log`)
+- Shows pcsm's own log in the page, so you do not need a terminal for it: follows `docker logs`, `journalctl` or a log file on the dashboard host
+- Level filter (all / warnings and errors / errors), text filter, follow mode, copy; the dashboard's own `GET /status` polls are hidden by default
+- Reads pcsm's console format (colours removed) and `--log-json`; keeps the last 2000 lines per PCSM in memory
+- Passwords in `mongodb://user:password@` URIs are masked before a line is stored
 
 **Guidance:** short hints for each state, e.g. when it is safe to cut over, or what a failure means.
 
@@ -70,6 +76,19 @@ python3 pcsm_dashboard.py --pcsm prod=http://10.0.0.5:2242
 | `--allow-host NAME` | — | extra Host name the browser uses (repeatable) |
 | `--insecure-no-token` | off | allow controls on a network address without a token |
 | `--audit-log` | `pcsm-dashboard-audit.jsonl` | `''` disables it |
+| `--pcsm-log NAME=SOURCE` | none | show this PCSM's log; SOURCE is `docker:CONTAINER`, `journal:UNIT` or `file:PATH` (repeatable) |
+
+### Showing the PCSM log
+
+The PCSM HTTP API has no log endpoint, so the dashboard reads the log on its own host. pcsm must run on the same host as the dashboard, or write to a file the dashboard can read.
+
+```bash
+python3 pcsm_dashboard.py --pcsm prod=http://localhost:2242 --pcsm-log prod=docker:pcsm        # Docker container
+python3 pcsm_dashboard.py --pcsm prod=http://localhost:2242 --pcsm-log prod=journal:pcsm       # systemd unit
+python3 pcsm_dashboard.py --pcsm prod=http://localhost:2242 --pcsm-log prod=file:/var/log/pcsm.log
+```
+
+The user running the dashboard needs read access: membership of the `docker` group for `docker:`, of `systemd-journal` (or `adm`) for `journal:`, or read permission on the file. If the source cannot be read, the card shows the reason (for example `No such container`) and the dashboard retries every 5 s. A restarted container or rotated file is followed without repeating lines.
 
 ## Getting the token
 
@@ -97,10 +116,11 @@ Built-in protections:
 - **Token checks.** `--token` / `PCSM_DASHBOARD_TOKEN` is required for control actions and is compared in constant time. A wrong token is logged to stderr (time, client IP) and answered after 1 s; after 10 wrong tokens within 60 s every control request gets HTTP 429 until the minute passes (this also briefly locks out the real operator during an attack). Use a long token (`--generate-token`); the dashboard warns below 16 characters.
 - **Safe network defaults.** Binding to a non-loopback address with controls enabled and no token is refused, unless you pass `--insecure-no-token`.
 - **Request limits.** Bodies are limited to 64 KiB and 32 levels of nesting, need `Content-Length` (no chunked), and must be a JSON object. At most 64 connections are served at once, and a client that sends nothing for 15 s is dropped.
+- **PCSM log source is fixed at startup.** The command (`docker logs`, `journalctl`) and its arguments come only from `--pcsm-log`, never from a request, and are run without a shell; container and unit names are checked against a strict pattern. Passwords in MongoDB URIs are masked, but other secrets that pcsm might log are not: leave `--pcsm-log` off on a dashboard that people without access to the PCSM host can open.
 - **Audit log.** Mode 0600 (tightened if an existing file is looser). The dashboard refuses a log path that is a symlink, FIFO or other non-regular file, or that is owned by another user. Use an absolute path (the default is relative to the current directory).
 
 Limits to know:
-- **Monitoring is open.** Without a token anyone who can reach the dashboard port can read status, PCSM URLs, namespaces and the action log; the token protects only control actions. On a network address, restrict access (firewall, SSH tunnel, or `--read-only` plus a separate local dashboard for control).
+- **Monitoring is open.** Without a token anyone who can reach the dashboard port can read status, PCSM URLs, namespaces, the action log and the PCSM log (when `--pcsm-log` is set); the token protects only control actions. On a network address, restrict access (firewall, SSH tunnel, or `--read-only` plus a separate local dashboard for control).
 - **PCSM URLs must not contain credentials** (PCSM has no login); the dashboard refuses `user:password@` URLs, because they would be shown to everyone who can open the page.
 - **PCSM's own port is not protected by the dashboard.** Any local user on the PCSM host can call PCSM directly. Never tunnel or expose port 2242 to a browser.
 - **The audit log records the client IP, not a person.** Behind an SSH tunnel or proxy every entry shows 127.0.0.1, and the token is shared.
@@ -126,7 +146,7 @@ Limits to know:
 
 | Suite | Result |
 |---|---|
-| API / security (mock PCSM): routing, bad JSON, NaN/Infinity, deep nesting, chunked, token check and rate limit, read-only, cross-origin, DNS rebinding, body limits, CSP and framing headers, junk, hostile and hanging PCSM, redirects, audit persistence, permissions and symlink/FIFO refusal, startup validation | 77/77 |
+| API / security (mock PCSM): routing, bad JSON, NaN/Infinity, deep nesting, chunked, token check and rate limit, read-only, cross-origin, DNS rebinding, body limits, CSP and framing headers, junk, hostile and hanging PCSM, redirects, audit persistence, permissions and symlink/FIFO refusal, startup validation, PCSM log pane (file source, ANSI and JSON formats, password masking, rotation, bad sources) | 92/92 |
 | Browser UI (headless Chrome, real clicks): every state's buttons and hints, HA, STANDBY, unreachable, XSS escaping, start form, finalize confirm, error toasts, 1.1 options, token lock bar, hostile PCSM field types, interrupted finalize, clone-error and replication-start-error paths | 74/74 |
 | Real PCSM 1.0.0 + PSMDB 8.0 (one-off lab run, script not included): clone progress/ETA, filters, pause-on-initial-sync, live writes, oplog-loss failure, mid-clone restart, re-clone, finalize | 41/41 |
 | PCSM 0.7 / 0.8 / 0.9 / 1.0 lifecycle (one-off lab run, script not included) | 44/44 |

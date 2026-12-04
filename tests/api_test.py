@@ -126,6 +126,36 @@ try:
         except OSError: time.sleep(0.1)
     chk("--allow-host NAME:PORT accepted",c==200,c)
 finally: P.kill(); P.wait()
+# PCSM log pane (--pcsm-log)
+c,b=req(8101,"/api/t/m/logs"); chk("logs: not configured",c==200 and json.loads(b)["source"] is None,b)
+for bad,msg in (("nope=file:/x","NAME=SOURCE"),("m=ssh:h","docker:CONTAINER"),("m=docker:-H tcp://evil","bad docker name"),("m=journal:","docker:CONTAINER")):
+    rc,err=start("--pcsm","m=http://127.0.0.1:2401","--pcsm-log",bad); chk("bad --pcsm-log refused: "+bad,rc!=0 and msg in err,err)
+LF=os.path.join(D,"pcsm.log")
+with open(LF,"w") as f:
+    f.write("old line\n"*3+"\x1b[90m2026-12-04T01:50:18.188Z\x1b[0m \x1b[32mINF\x1b[0m \x1b[1mPercona ClusterSync for MongoDB v1.1.0\x1b[0m\r\n")
+P=subprocess.Popen([sys.executable,os.path.join(os.path.dirname(__file__),"..","pcsm_dashboard.py"),"--listen","127.0.0.1:8109","--audit-log","","--pcsm","m=http://127.0.0.1:2401","--pcsm-log","m=file:"+LF],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+try:
+    time.sleep(1.5)
+    with open(LF,"a") as f:
+        f.write('2026-12-04T01:50:28.189Z FTL error="connect mongodb://admin:hunter2@db1:27017/?authSource=admin failed"\n')
+        f.write('{"level":"warn","time":"2026-12-04T01:50:29Z","message":"json <b>line</b>","ns":"app.c0"}\n')
+        f.write("Error: new server: connect to source cluster\n")
+    time.sleep(2.5)
+    c,b=req(8109,"/api/t/m/logs?after=0"); d=json.loads(b); L=d["lines"]; ms=[x["m"] for x in L]
+    chk("logs: source and state",d["source"]=="file:"+LF and d["state"]=="ok",d)
+    chk("logs: ANSI and CR stripped, level parsed",L and L[-4]["l"]=="INF" and L[-4]["m"]=="Percona ClusterSync for MongoDB v1.1.0" and L[-4]["t"]=="2026-12-04T01:50:18.188Z",L)
+    chk("logs: URI password masked","hunter2" not in b and "mongodb://***@db1" in ms[-3],ms)
+    chk("logs: FTL level",L[-3]["l"]=="FTL",L)
+    chk("logs: --log-json line parsed",L[-2]["l"]=="WRN" and L[-2]["m"]=="json <b>line</b> ns=app.c0",L)
+    chk("logs: cobra Error: line is ERR",L[-1]["l"]=="ERR",L)
+    c,b=req(8109,"/api/t/m/logs?after=%d"%L[-2]["s"]); chk("logs: after= returns only newer",[x["m"] for x in json.loads(b)["lines"]]==[ms[-1]],b)
+    c,b=req(8109,"/api/t/m/logs?after=junk"); chk("logs: bad after= treated as 0",c==200 and len(json.loads(b)["lines"])==len(L),b)
+    c,b=req(8109,"/api/t/nope/logs"); chk("logs: unknown target 404",c==404)
+    os.rename(LF,LF+".1")
+    with open(LF,"w") as f: f.write("after rotate\n")
+    time.sleep(3)
+    c,b=req(8109,"/api/t/m/logs?after=%d"%L[-1]["s"]); chk("logs: follows a rotated file",[x["m"] for x in json.loads(b)["lines"]]==["after rotate"],b)
+finally: P.kill(); P.wait()
 __import__("shutil").rmtree(D)
 
 print("TOTAL",sum(c for _,c in R),"/",len(R))

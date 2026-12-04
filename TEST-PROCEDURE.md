@@ -148,7 +148,7 @@ Expect:
 - `sales` **empty on port 27192** (it was excluded)
 - `unique idx: true` on both
 
-**C9. Action log.** Expect the panel at the bottom of the page to list start, pause, resume and finalize, with `ok`. T2:
+**C9. Dashboard actions.** Expect the panel at the bottom of the page to list start, pause, resume and finalize, with `ok`. T2:
 ```bash
 ls -l pcsm-dashboard-audit.jsonl
 ```

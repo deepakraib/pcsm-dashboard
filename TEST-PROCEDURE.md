@@ -80,7 +80,7 @@ Expect: `{"ok":true,"state":"idle","lagTimeSeconds":0,"eventsRead":0,"eventsAppl
 python3 pcsm_dashboard.py --pcsm demo=http://localhost:2242 --read-only
 ```
 Open **http://127.0.0.1:8080**. Expect:
-- the `demo` tab with a grey dot, and **IDLE**
+- the `demo` tab with a grey dot, and **IDLE**; the lifecycle stepper (Idle → Clone → Catch-up → In sync → Finalizing → Finalized) highlights **Idle**
 - the hint "Idle: nothing is replicating"
 - every button greyed out, plus the note "Dashboard started with --read-only"
 
@@ -96,9 +96,9 @@ PCSM_DASHBOARD_TOKEN=test123 python3 pcsm_dashboard.py --pcsm demo=http://localh
 ```
 Expect the startup line `Control actions need the token set via PCSM_DASHBOARD_TOKEN`.
 
-Reload the page. Under the tab there is a bar: **🔒 Controls are locked. Enter the dashboard token: [____] [Unlock]**, with a line explaining where the token comes from. Every control button is disabled, with the note "Controls are locked".
+Reload the page. Under the tab there is a bar: a lock icon and **Controls are locked. Enter the dashboard token: [____] [Unlock]**, with a line explaining where the token comes from. Every control button is disabled, with the note "Controls are locked".
 - Type `wrong` and click **Unlock**. Expect the red message `wrong token`, and the bar stays locked.
-- Type `test123` and press Enter. Expect `token accepted: controls unlocked`, the bar turns green (**🔓 Controls unlocked**, with a **Lock** button), and **Start…** is enabled.
+- Type `test123` and press Enter. Expect `token accepted: controls unlocked`, the bar turns green (an open-lock icon and **Controls unlocked**, with a **Lock** button), and **Start…** is enabled.
 - Optional: click **Lock**. The controls lock again.
 
 **C3. Start with a filter and slow clone settings.**
@@ -110,7 +110,7 @@ Reload the page. Under the tab there is a bar: **🔒 Controls are locked. Enter
 Expect:
 - the toast `start: ok`
 - **RUNNING**, and the Initial clone card shows %, MB/s and an ETA
-- **Pause** and **Finalize** greyed out during the clone
+- **Pause** and **Finalize** greyed out during the clone, and the stepper on **Clone**
 
 **C4. Wait for the initial sync.** Expect, within about a minute:
 - Initial clone at **100%** with "sync complete"

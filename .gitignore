@@ -5,4 +5,4 @@ pcsm-dashboard-audit.jsonl
 *.jsonl
 # test output
 *.png
-!docs/screenshot.png
+!docs/*.png

@@ -437,69 +437,154 @@ PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PCSM Dashboard</title><link rel="icon" href="data:,">
 <style>
-:root{--bg:#0f1419;--panel:#171d24;--line:#26303b;--fg:#e6edf3;--mut:#8b98a5;--acc:#4ea1ff;
---ok:#3fb950;--warn:#d29922;--bad:#f85149;--pause:#a371f7}
-@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--panel:#fff;--line:#d8dee4;--fg:#1f2328;--mut:#59636e;--acc:#0969da}}
-*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}
-header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
-header h1{font-size:16px;margin:0}header .sp{flex:1}header small{color:var(--mut)}
-main{padding:16px 20px;max-width:1400px;margin:auto}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
-.tab{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer;display:flex;gap:8px;align-items:center;color:var(--fg)}
-.tab.on{border-color:var(--acc);box-shadow:inset 0 -2px 0 var(--acc)}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--mut);display:inline-block}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-.card h3{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
-.big{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.sub{color:var(--mut);font-size:12px}
-.row{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:12px}
+:root{color-scheme:dark;--bg:#0a0e13;--bg2:#0e131a;--panel:#121820;--panel2:#18202a;--line:#232d39;--line2:#2e3a48;--fg:#e8eef5;--mut:#8796a8;
+--acc:#4c9dff;--acc2:#7c5cff;--ok:#2fbf71;--warn:#e3a008;--bad:#f0564a;--pause:#a78bfa;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.25);
+--glow:radial-gradient(1200px 500px at 10% -10%,rgba(76,157,255,.12),transparent 60%),radial-gradient(900px 400px at 100% 0,rgba(124,92,255,.10),transparent 60%)}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;--bg:#f3f5f9;--bg2:#eef1f6;--panel:#fff;--panel2:#f7f9fc;--line:#e1e6ee;--line2:#cfd7e2;--fg:#17202b;--mut:#5d6b7c;
+--acc:#2563eb;--acc2:#7c3aed;--ok:#16a34a;--warn:#c27c00;--bad:#dc2626;--pause:#7c3aed;--shadow:0 1px 2px rgba(16,24,40,.05),0 6px 18px rgba(16,24,40,.06);
+--glow:radial-gradient(1200px 500px at 10% -10%,rgba(37,99,235,.07),transparent 60%),radial-gradient(900px 400px at 100% 0,rgba(124,58,237,.06),transparent 60%)}}
+:root[data-theme=light]{color-scheme:light;--bg:#f3f5f9;--bg2:#eef1f6;--panel:#fff;--panel2:#f7f9fc;--line:#e1e6ee;--line2:#cfd7e2;--fg:#17202b;--mut:#5d6b7c;
+--acc:#2563eb;--acc2:#7c3aed;--ok:#16a34a;--warn:#c27c00;--bad:#dc2626;--pause:#7c3aed;--shadow:0 1px 2px rgba(16,24,40,.05),0 6px 18px rgba(16,24,40,.06);
+--glow:radial-gradient(1200px 500px at 10% -10%,rgba(37,99,235,.07),transparent 60%),radial-gradient(900px 400px at 100% 0,rgba(124,58,237,.06),transparent 60%)}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--glow),var(--bg);background-attachment:fixed;color:var(--fg);-webkit-font-smoothing:antialiased;min-height:100vh}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:12px 24px;border-bottom:1px solid var(--line);
+ background:color-mix(in srgb,var(--panel) 82%,transparent);backdrop-filter:saturate(1.4) blur(12px)}
+.logo{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 4px 14px color-mix(in srgb,var(--acc) 40%,transparent)}
+.logo svg.i{width:19px;height:19px}
+header h1{font-size:16px;margin:0;letter-spacing:-.01em}header .sp{flex:1}header small{color:var(--mut)}
+.live{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:pulse 2s infinite}
+.live.off i{background:var(--bad);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.iconbtn{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:10px}
+main{padding:20px 24px 40px;max-width:1440px;margin:auto}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tab{padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;display:flex;gap:10px;align-items:center;color:var(--fg);
+ transition:border-color .15s,transform .15s,box-shadow .15s;box-shadow:var(--shadow)}
+.tab:hover{border-color:var(--line2);transform:translateY(-1px)}
+.tab.on{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent),var(--shadow)}
+.tab b{font-weight:600}.tab small{color:var(--mut);font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut);display:inline-block;flex:none}
+.dot.run{animation:pulse 2s infinite}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);min-width:0}
+.card h3{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.07em;display:flex;align-items:center;gap:7px}
+.hero{display:grid;grid-template-columns:minmax(240px,1fr) 2.4fr;gap:20px;align-items:center;position:relative;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--sc,var(--mut))}
+@media (max-width:900px){.hero{grid-template-columns:1fr}}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:5px 14px 5px 11px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;
+ color:var(--sc);background:color-mix(in srgb,var(--sc) 14%,transparent);border:1px solid color-mix(in srgb,var(--sc) 35%,transparent)}
+.badge i{width:8px;height:8px;border-radius:50%;background:var(--sc)}
+.steps{display:flex;align-items:flex-start;counter-reset:s}
+.step{flex:1;position:relative;text-align:center;font-size:12px;color:var(--mut);padding-top:34px;min-width:0}
+.step:before{content:"";position:absolute;top:13px;left:-50%;right:50%;height:2px;background:var(--line2)}
+.step:first-child:before{display:none}
+.step i{position:absolute;top:0;left:50%;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+ background:var(--panel2);border:2px solid var(--line2);font-style:normal;font-size:11px;font-weight:700;color:var(--mut);z-index:1}
+.step.done{color:var(--fg)}.step.done:before,.step.cur:before{background:var(--acc)}
+.step.done i{background:var(--acc);border-color:var(--acc);color:#fff}
+.step.cur{color:var(--fg);font-weight:600}.step.cur i{border-color:var(--sc,var(--acc));color:var(--sc,var(--acc));box-shadow:0 0 0 5px color-mix(in srgb,var(--sc,var(--acc)) 18%,transparent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:14px}
+.kpi .big{font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15;margin:2px 0 4px}
+.kpi h3 .ic{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;color:var(--kc,var(--acc));background:color-mix(in srgb,var(--kc,var(--acc)) 14%,transparent)}
+.kpi h3 .ic svg.i{width:14px;height:14px}
+.sub{color:var(--mut);font-size:12.5px}
+.row{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-top:14px;align-items:start}
 @media (max-width:1000px){.row{grid-template-columns:1fr}}
-.badge{display:inline-block;padding:2px 10px;border-radius:12px;font-weight:600;font-size:13px;text-transform:uppercase}
-.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0 4px}.bar>i{display:block;height:100%;background:var(--acc)}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:12px}
-svg{width:100%;height:120px;display:block}
-.btns{display:flex;flex-wrap:wrap;gap:8px}
-button{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
-button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.4;cursor:not-allowed}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.dang{border-color:var(--bad);color:var(--bad)}
-label{display:block;font-size:12px;color:var(--mut);margin:8px 0 2px}
-input,textarea{width:100%;font:inherit;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
-textarea{min-height:52px;font-family:ui-monospace,monospace;font-size:12px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-details summary{cursor:pointer;color:var(--acc);margin-top:10px}
-table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
-th{color:var(--mut);font-weight:500}
-pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;max-height:340px;font-size:12px}
-.auth{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border-radius:8px;border:1px solid var(--warn);background:var(--panel)}
-.auth.ok{border-color:var(--ok)}.auth input{width:220px}.auth .sub{flex-basis:100%}
-.hint{border-left:3px solid var(--acc);padding:6px 10px;margin-top:10px;background:var(--bg);border-radius:0 6px 6px 0;font-size:13px}
-.hint.warn{border-color:var(--warn)}.hint.bad{border-color:var(--bad)}.hint.ok{border-color:var(--ok)}
-.toast{position:fixed;right:16px;bottom:16px;padding:10px 14px;border-radius:6px;background:var(--panel);border:1px solid var(--line);max-width:460px;display:none}
-.mono{font-family:ui-monospace,monospace;font-size:12px}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0 6px}
+.bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .6s ease}
+.bar.live>i{background-image:linear-gradient(90deg,var(--acc),var(--acc2)),repeating-linear-gradient(45deg,rgba(255,255,255,.18) 0 8px,transparent 8px 16px);background-blend-mode:overlay}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-top:14px}
+.chart{position:relative;height:150px;margin:6px 0 0 0;cursor:crosshair}
+.chart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.chart .yl{position:absolute;right:0;transform:translateY(-2px);font-size:10.5px;color:var(--mut);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:0 4px;border-radius:4px;pointer-events:none}
+.chart .cur{position:absolute;top:0;bottom:0;width:1px;background:var(--line2);display:none;pointer-events:none}
+.chart .pt{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--panel);border:2px solid var(--c);display:none;pointer-events:none}
+.chart.hov .cur,.chart.hov .pt{display:block}
+.chart.empty{display:grid;place-items:center;color:var(--mut);font-size:13px;border:1px dashed var(--line2);border-radius:10px;cursor:default}
+.xl{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);margin-top:6px}
+.tip{position:fixed;z-index:50;pointer-events:none;padding:6px 10px;border-radius:8px;background:var(--fg);color:var(--bg);font-size:12px;font-weight:600;display:none;white-space:nowrap;box-shadow:var(--shadow)}
+.tip small{font-weight:400;opacity:.75;margin-left:6px}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button{font:inherit;font-weight:500;display:inline-flex;align-items:center;gap:8px;padding:8px 15px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);color:var(--fg);cursor:pointer;
+ transition:background .15s,border-color .15s,transform .1s,box-shadow .15s}
+button:hover:not(:disabled){border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 15%,transparent)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.tab:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.38;cursor:not-allowed}
+button.pri{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;color:#fff}
+button.dang{border-color:color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad);background:color-mix(in srgb,var(--bad) 7%,var(--panel2))}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px;font-weight:500}
+input,textarea{width:100%;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);color:var(--fg);transition:border-color .15s,box-shadow .15s}
+input:focus,textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
+input[type=checkbox]{width:auto;accent-color:var(--acc);margin-right:6px}
+textarea{min-height:64px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:700px){.two{grid-template-columns:1fr}}
+#startForm{margin-top:14px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+details summary{cursor:pointer;color:var(--acc);margin-top:12px;font-weight:500}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;background:var(--panel2)}
+th:first-child{border-top-left-radius:8px}th:last-child{border-top-right-radius:8px}tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--panel2)}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+.pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}.pill.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+pre{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:360px;font-size:12px;margin:0;line-height:1.55}
+.auth{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--warn) 50%,transparent);
+ background:color-mix(in srgb,var(--warn) 8%,var(--panel));box-shadow:var(--shadow)}
+.auth.ok{border-color:color-mix(in srgb,var(--ok) 50%,transparent);background:color-mix(in srgb,var(--ok) 8%,var(--panel))}.auth input{width:240px}.auth .sub{flex-basis:100%}
+.hint{display:flex;gap:10px;align-items:flex-start;border:1px solid color-mix(in srgb,var(--hc) 35%,transparent);background:color-mix(in srgb,var(--hc) 8%,var(--panel));
+ padding:10px 14px;margin-top:14px;border-radius:12px;font-size:13.5px;--hc:var(--acc)}
+.hint .hi{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--hc);margin-top:1px}
+.hint .hi svg.i{width:13px;height:13px;stroke-width:2.6}
+.hint.warn{--hc:var(--warn)}.hint.bad{--hc:var(--bad)}.hint.ok{--hc:var(--ok)}
+.toast{position:fixed;right:20px;bottom:20px;z-index:60;padding:12px 16px 12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ok);
+ max-width:480px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:tin .25s ease}
+@keyframes tin{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.copy{margin-left:auto;padding:3px 9px;font-size:11px;border-radius:7px;text-transform:none;letter-spacing:0}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:0 0 24px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<header><h1>PCSM Dashboard</h1><small id="sub">Percona ClusterSync for MongoDB</small><span class="sp"></span>
-<small id="poll"></small>
+<header><div class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 14-4.5L20 7.5"/><path d="M20 3v4.5h-4.5"/><path d="M20 14a8 8 0 0 1-14 4.5L4 16.5"/><path d="M4 21v-4.5h4.5"/></svg></div>
+<div><h1>PCSM Dashboard</h1><small id="sub">Percona ClusterSync for MongoDB</small></div><span class="sp"></span>
+<div class="live" id="live"><i></i><span id="poll"></span></div>
+<button class="iconbtn" id="theme" title="Theme: auto" aria-label="Switch colour theme"></button>
 </header>
 <main>
 <div class="tabs" id="tabs"></div>
 <div class="auth" id="auth" style="display:none"></div>
 <div id="view"></div>
 </main>
-<div class="toast" id="toast"></div>
+<footer>Community project · not an official Percona product</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="tip" id="tip"></div>
 <script>
 const $=s=>document.querySelector(s);
 // str(): never throws, whatever the server sent (e.g. an object with a "toString" key)
 const str=x=>{if(x==null)return"";if(typeof x!=="object")return String(x);try{return JSON.stringify(x)}catch(e){return"?"}};
 const esc=s=>str(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const IC={state:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',lag:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ ev:'<path d="M4 7h16M4 12h16M4 17h10"/>',rate:'<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',clone:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+ ha:'<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>',play:'<path d="M7 4l13 8-13 8z"/>',pause:'<path d="M8 5v14M16 5v14"/>',
+ retry:'<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>',flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+ unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',chart:'<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/>',
+ code:'<path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',ctl:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+ ok:'<path d="M5 12l5 5 9-10"/>',warn:'<path d="M12 8v5M12 17h.01"/>',bad:'<path d="M7 7l10 10M17 7 7 17"/>',info:'<path d="M12 11v6M12 7h.01"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',auto:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'};
+const ico=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+const THEMES=["auto","light","dark"];let theme="auto";try{theme=localStorage.getItem("pcsmTheme")||"auto"}catch(e){}
+function applyTheme(){if(!THEMES.includes(theme))theme="auto";const r=document.documentElement;if(theme==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",theme);
+ const b=$("#theme");b.innerHTML=ico(theme==="light"?"sun":theme==="dark"?"moon":"auto");b.title="Theme: "+theme+" (click to change)"}
 const COL=Object.assign(Object.create(null),{running:"var(--ok)",paused:"var(--pause)",failed:"var(--bad)",idle:"var(--mut)",finalizing:"var(--warn)",finalized:"var(--acc)",standby:"var(--warn)",pausing:"var(--pause)"});
 let cfg={},cur=null,over=[],hist=[],auditRows=[],tok="",unlocked=false;
 function locked(){return cfg.tokenRequired&&!unlocked}
 function authBar(){const e=$("#auth");if(!cfg.tokenRequired||cfg.readOnly){e.style.display="none";return}e.style.display="flex";
- if(unlocked){e.className="auth ok";e.innerHTML=`<b>&#128275; Controls unlocked</b><span class="sub" style="flex-basis:auto">The token is kept only in this browser tab.</span><button id="bLock">Lock</button>`;
+ if(unlocked){e.className="auth ok";e.innerHTML=`${ico("unlock")}<b>Controls unlocked</b><span class="sub" style="flex-basis:auto">The token is kept only in this browser tab.</span><button id="bLock">${ico("lock")}Lock</button>`;
   $("#bLock").onclick=()=>{tok="";unlocked=false;authBar();render()};return}
- e.className="auth";e.innerHTML=`<b>&#128274; Controls are locked.</b> Enter the dashboard token:
-  <input id="tokIn" type="password" autocomplete="off" placeholder="dashboard token"><button class="pri" id="bUnlock">Unlock</button>
+ e.className="auth";e.innerHTML=`${ico("lock")}<b>Controls are locked.</b> Enter the dashboard token:
+  <input id="tokIn" type="password" autocomplete="off" placeholder="dashboard token"><button class="pri" id="bUnlock">${ico("unlock")}Unlock</button>
   <span class="sub">The token is the value chosen by whoever started this dashboard (<span class="mono">--token</span> or <span class="mono">PCSM_DASHBOARD_TOKEN</span>, or printed once by <span class="mono">--generate-token</span>). Monitoring works without it.</span>`;
  const go=async()=>{const v=$("#tokIn").value;if(!v){toast("enter the token first",1);return}
   let r;try{r=await fetch("/api/auth-check",{method:"POST",headers:{"X-Dashboard-Token":v}})}catch(e){toast("dashboard not reachable: "+e,1);return}
@@ -521,27 +606,42 @@ function fmtN(n){n=N(n);return n==null?"–":n.toLocaleString()}
 function fmtDur(s){if(s==null||!isFinite(s))return"–";s=Math.round(s);if(s<60)return s+"s";if(s<3600)return Math.floor(s/60)+"m "+s%60+"s";
  if(s<86400)return Math.floor(s/3600)+"h "+Math.floor(s%3600/60)+"m";return Math.floor(s/86400)+"d "+Math.floor(s%86400/3600)+"h"}
 function ago(t){return t?fmtDur(Date.now()/1000-t)+" ago":"never"}
-function toast(msg,bad){const e=$("#toast");e.textContent=msg;e.style.display="block";e.style.borderColor=bad?"var(--bad)":"var(--ok)";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",6000)}
+function toast(msg,bad){const e=$("#toast");e.textContent=msg;e.style.display="none";void e.offsetWidth;e.style.display="block";e.style.borderLeftColor=bad?"var(--bad)":"var(--ok)";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",6000)}
 async function j(u,o){const r=await fetch(u,o);return r.json()}
 
-function spark(pts,key,color,fmt){
- const W=600,H=120,P=4,v=pts.map(p=>p[key]).filter(x=>x!=null);
- if(v.length<2)return`<svg viewBox="0 0 ${W} ${H}"><text x="${W/2}" y="${H/2}" fill="var(--mut)" text-anchor="middle" font-size="13">collecting data…</text></svg>`;
- const t0=pts[0].t,t1=pts[pts.length-1].t,mx=Math.max(...v,1e-9);
- const xy=pts.filter(p=>p[key]!=null).map(p=>[P+(W-2*P)*(p.t-t0)/Math.max(t1-t0,1),H-P-(H-2*P-14)*p[key]/mx]);
- const d=xy.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1)).join("");
- return`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}L${xy[xy.length-1][0]} ${H-P}L${xy[0][0]} ${H-P}Z" fill="${color}" opacity=".12"/>
- <path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
- <text x="${W-P}" y="13" fill="var(--mut)" text-anchor="end" font-size="11">max ${fmt(mx)}</text></svg>`}
+const CH={};
+function chart(id,pts,key,color,fmt){
+ const v=pts.filter(p=>N(p[key])!=null&&N(p.t)!=null);
+ if(v.length<2)return`<div class="chart empty">collecting data…</div><div class="xl"><span>&nbsp;</span></div>`;
+ const t0=v[0].t,t1=v[v.length-1].t,mx=Math.max(...v.map(p=>p[key]),1e-9)*1.15,W=600,H=150;
+ const xs=v.map(p=>(p.t-t0)/Math.max(t1-t0,1)),ys=v.map(p=>1-p[key]/mx);
+ const d=xs.map((x,i)=>(i?"L":"M")+(x*W).toFixed(1)+" "+(ys[i]*H).toFixed(1)).join("");
+ CH[id]={xs,ys,vals:v.map(p=>p[key]),ts:v.map(p=>p.t),fmt};
+ const grid=[.25,.5,.75].map(f=>`<line x1="0" x2="${W}" y1="${f*H}" y2="${f*H}" style="stroke:var(--line)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>`).join("");
+ return`<div class="chart" data-c="${id}" style="--c:${color}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+ <defs><linearGradient id="g-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${color};stop-opacity:.32"/><stop offset="1" style="stop-color:${color};stop-opacity:0"/></linearGradient></defs>
+ ${grid}<path d="${d}L${W} ${H}L0 ${H}Z" fill="url(#g-${id})"/>
+ <path d="${d}" fill="none" style="stroke:${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+ <span class="yl" style="top:0">${esc(fmt(mx))}</span><span class="yl" style="top:50%">${esc(fmt(mx/2))}</span><i class="cur"></i><b class="pt"></b></div>
+ <div class="xl"><span>${fmtDur(t1-t0)} ago</span><span>now</span></div>`}
+function chartHover(){const tip=$("#tip");
+ document.querySelectorAll(".chart[data-c]").forEach(el=>{
+  el.onmousemove=ev=>{const c=CH[el.dataset.c];if(!c)return;const r=el.getBoundingClientRect(),fx=(ev.clientX-r.left)/r.width;let i=0,bd=9;
+   c.xs.forEach((x,k)=>{const dd=Math.abs(x-fx);if(dd<bd){bd=dd;i=k}});
+   el.querySelector(".cur").style.left=el.querySelector(".pt").style.left=(c.xs[i]*100)+"%";el.querySelector(".pt").style.top=(c.ys[i]*100)+"%";el.classList.add("hov");
+   tip.innerHTML=`${esc(c.fmt(c.vals[i]))}<small>${esc(new Date(c.ts[i]*1000).toLocaleTimeString())}</small>`;tip.style.display="block";
+   tip.style.left=Math.min(ev.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(ev.clientY-38)+"px"};
+  el.onmouseleave=()=>{el.classList.remove("hov");tip.style.display="none"}})}
 
 function tabs(){$("#tabs").innerHTML=over.map(o=>{const s=o.reachable?(o.status?.state||"?"):"down";
- return`<div class="tab ${o.name===cur?"on":""}" data-n="${esc(o.name)}"><span class="dot" style="background:${o.reachable?COL[s]||"var(--mut)":"var(--bad)"}"></span>${esc(o.name)} <small class="sub">${esc(s)}</small></div>`}).join("");
- document.querySelectorAll(".tab").forEach(e=>e.onclick=async()=>{if(e.dataset.n===cur)return;lastForm=saveForm();cur=e.dataset.n;hist=[];render();await loadHist();render()})}
+ const lag=o.reachable?N(O(o.status)?.lagTimeSeconds):null;
+ return`<div class="tab ${o.name===cur?"on":""}" data-n="${esc(o.name)}" tabindex="0" role="tab" aria-selected="${o.name===cur}"><span class="dot ${s==="running"?"run":""}" style="background:${o.reachable?COL[s]||"var(--mut)":"var(--bad)"};color:${o.reachable?COL[s]||"var(--mut)":"var(--bad)"}"></span><b>${esc(o.name)}</b> <small>${esc(s)}${lag!=null?" · lag "+fmtDur(lag):""}</small></div>`}).join("");
+ document.querySelectorAll(".tab").forEach(e=>{e.onclick=async()=>{if(e.dataset.n===cur)return;lastForm=saveForm();cur=e.dataset.n;hist=[];render();await loadHist();render()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();e.click()}}})}
 
 const RESET=`stop pcsm, run <span class="mono">pcsm reset --target &lt;target-uri&gt;</span>, start pcsm, then <b>Start</b> (full re-clone)`;
 function cloneErr(st){return st.state==="failed"&&!!st.initialSync?.cloneCompleted&&/^((start )?clone|start change replication)\b/.test(String(st.error||""))}
 function hints(o,st,is){const h=[];
- if(!o.reachable)return`<div class="hint bad">Cannot reach PCSM at ${esc(o.url)}: ${esc(o.error)}. Check that pcsm is running and that --port / bind address allow this host.</div>`;
+ if(!o.reachable)return`<div class="hint bad"><span class="hi">${ico("bad")}</span><div>Cannot reach PCSM at ${esc(o.url)}: ${esc(o.error)}. Check that pcsm is running and that --port / bind address allow this host.</div></div>`;
  if(st.state==="failed"&&cloneErr(st))h.push(["bad",`${/^start change/.test(String(st.error))?"Change replication could not start after the clone":"Initial clone failed"}: <b>${esc(st.error)}</b>. PCSM cannot resume or restart this (Start is refused, Resume from failure is refused). Fix the cause, then ${RESET}.`]);
  else if(st.state==="failed")h.push(["bad",`Replication failed: <b>${esc(st.error||st.info||"see pcsm logs")}</b>. ${is&&is.cloneCompleted?`Fix the cause, then try <i>Resume from failure</i>. If the change stream history is lost (source oplog rolled over), resume cannot work and Start is refused: ${RESET}.`:`The clone did not finish, so it cannot be resumed: fix the cause and <b>Start</b> again (target collections are dropped and re-cloned).`}`]);
  if(st.state==="standby")h.push(["warn",`<b>${st.role==="ACTIVE"?"HA instance not ready yet":"HA standby"}.</b> PCSM says: ${esc(str(st.info).replace(/\.\s*$/,""))}. Commands are accepted only by the ACTIVE instance. If no active instance is known, check that every pcsm can reach the <b>target</b> cluster (the HA lease and heartbeat are stored there).`]);
@@ -556,7 +656,7 @@ function hints(o,st,is){const h=[];
  if(st.state==="paused")h.push(["",`Paused. Changes on the source are not applied, so lag grows; the source oplog must still cover them when you resume.${is&&!is.completed?" The initial sync has not completed yet, so Finalize stays unavailable until you resume and it completes.":""}`]);
  if(st.state==="finalized")h.push(["ok",`Finalized. Point the application at the target. Pressing <b>Start</b> again begins a brand-new full clone.`]);
  const bad=st.finalization?.unsuccessfulIndexes||[];if(bad.length)h.push(["warn",`${esc(bad.length)} index(es) did not finalize cleanly; see the table below and rebuild them on the target.`]);
- return h.map(x=>`<div class="hint ${x[0]}">${x[1]}</div>`).join("")}
+ return h.map(x=>`<div class="hint ${x[0]}"><span class="hi">${ico({ok:"ok",warn:"warn",bad:"bad"}[x[0]]||"info")}</span><div>${x[1]}</div></div>`).join("")}
 
 let lastForm=null;
 function saveForm(){if(lastForm){const x=lastForm;lastForm=null;return x}const f=$("#startForm");if(!f)return null;const v={};
@@ -570,45 +670,53 @@ function render(){tabs();const o=over.find(x=>x.name===cur);if(!o){$("#view").in
  const st=clean(o.status),is=st.initialSync,s=o.reachable?st.state:"unreachable",last=hist[hist.length-1]||{};
  const pct=is?.estimatedCloneSizeBytes?Math.min(100,100*is.clonedSizeBytes/is.estimatedCloneSizeBytes):(is?.cloneCompleted?100:0);
  const cr=avg(hist.slice(-12),"cloneRate"),eta=is&&!is.cloneCompleted&&cr>0&&is.estimatedCloneSizeBytes?(is.estimatedCloneSizeBytes-is.clonedSizeBytes)/cr:null;
- const env=o.reachable&&st.role?`<div class="card"><h3>HA role</h3><div class="big">${esc(st.role)}</div><div class="sub">instance ${esc(st.me?.instanceId)} · term ${esc(st.group?.term)} · ${esc((st.group?.members||[]).length)} members</div></div>`:"";
+ const env=o.reachable&&st.role?`<div class="card kpi" style="--kc:var(--pause)"><h3><span class="ic">${ico("ha")}</span>HA role</h3><div class="big">${esc(st.role)}</div><div class="sub">instance ${esc(st.me?.instanceId)} · term ${esc(st.group?.term)} · ${esc((st.group?.members||[]).length)} members</div></div>`:"";
  const cloneFailed=s==="failed"&&!(is&&is.cloneCompleted);
  const can={start:s==="idle"||s==="finalized"||cloneFailed,pause:s==="running"&&!(is&&!is.cloneCompleted),resume:s==="paused",
   resumeF:s==="failed"&&!!(is&&is.cloneCompleted)&&!cloneErr(st),finalize:((s==="running"||s==="paused")&&!!(is&&is.completed))||(s==="finalizing"&&!st.finalization)};
  if(cfg.readOnly||locked())for(const k in can)can[k]=false;
+ const sc=COL[s]||"var(--bad)",stg=stage(s,st,is),SN=["Idle","Clone","Catch-up","In sync","Finalizing","Finalized"];
+ const steps=o.reachable&&s!=="standby"?`<div class="steps">${SN.map((n,i)=>`<div class="step ${i<stg||(i===stg&&s==="finalized")?"done":i===stg?"cur":""}"><i>${i<stg||(i===stg&&s==="finalized")?ico("ok"):i+1}</i>${n}</div>`).join("")}</div>`
+  :`<div class="sub">${o.reachable?"Lifecycle is shown by the ACTIVE instance.":"Lifecycle unknown while PCSM is unreachable."}</div>`;
+ const kpi=(icon,col,title,big,sub,extra)=>`<div class="card kpi" style="--kc:${col}"><h3><span class="ic">${ico(icon)}</span>${title}</h3><div class="big">${big}</div>${extra||""}<div class="sub">${sub}</div></div>`;
  $("#view").innerHTML=`
+ <div class="card hero" style="--sc:${sc}">
+  <div><h3>State</h3><span class="badge"><i></i>${esc(s)}</span>
+   <div class="sub" style="margin-top:10px">${o.reachable?esc(s==="standby"?st.info:(st.error||st.info||"")):"last known: "+esc(st.state||"–")}</div><div class="sub mono" style="margin-top:2px">${esc(o.url)} · polled ${ago(o.lastPoll)}</div></div>
+  ${steps}
+ </div>
  <div class="grid">
-  <div class="card"><h3>State</h3><span class="badge" style="background:${COL[s]||"var(--bad)"};color:#fff">${esc(s)}</span>
-   <div class="sub" style="margin-top:6px">${o.reachable?esc(s==="standby"?st.info:(st.error||st.info||"")):"last known: "+esc(st.state||"–")}</div><div class="sub">${esc(o.url)} · polled ${ago(o.lastPoll)}</div></div>
-  <div class="card"><h3>Replication lag</h3><div class="big">${fmtDur(st.lagTimeSeconds)}</div><div class="sub">last op ${esc(st.lastReplicatedOpTime?.isoDate||"–")}</div></div>
-  <div class="card"><h3>Events read / applied</h3><div class="big">${fmtN(st.eventsApplied)}</div><div class="sub">read ${fmtN(st.eventsRead)} · pending ${fmtN((st.eventsRead??0)-(st.eventsApplied??0))}</div></div>
-  <div class="card"><h3>Apply rate</h3><div class="big">${last.applyRate!=null?fmtN(Math.round(avg(hist.slice(-6),"applyRate")))+"/s":"–"}</div><div class="sub">read ${last.readRate!=null?fmtN(Math.round(avg(hist.slice(-6),"readRate")))+"/s":"–"} · queue ${fmtN(o.metrics?.repl_event_queue_size)}</div></div>
-  <div class="card"><h3>Initial clone</h3><div class="big">${is?pct.toFixed(1)+"%":"–"}</div>
-   <div class="bar"><i style="width:${pct}%"></i></div><div class="sub">${is?fmtB(is.clonedSizeBytes)+" of ~"+fmtB(is.estimatedCloneSizeBytes):""} ${cr>0&&!is?.cloneCompleted?"· "+fmtB(cr)+"/s · ETA "+fmtDur(eta):""}
-   ${is?(is.completed?" · sync complete":is.cloneCompleted?" · clone done, catching up":""):""}</div></div>
+  ${kpi("lag","var(--warn)","Replication lag",fmtDur(st.lagTimeSeconds),`last op ${esc(st.lastReplicatedOpTime?.isoDate||"–")}`)}
+  ${kpi("ev","var(--acc)","Events read / applied",fmtN(st.eventsApplied),`read ${fmtN(st.eventsRead)} · pending ${fmtN((st.eventsRead??0)-(st.eventsApplied??0))}`)}
+  ${kpi("rate","var(--ok)","Apply rate",last.applyRate!=null?fmtN(Math.round(avg(hist.slice(-6),"applyRate")))+"/s":"–",`read ${last.readRate!=null?fmtN(Math.round(avg(hist.slice(-6),"readRate")))+"/s":"–"} · queue ${fmtN(o.metrics?.repl_event_queue_size)}`)}
+  ${kpi("clone","var(--acc2)","Initial clone",is?pct.toFixed(1)+"%":"–",`${is?fmtB(is.clonedSizeBytes)+" of ~"+fmtB(is.estimatedCloneSizeBytes):""} ${cr>0&&!is?.cloneCompleted?"· "+fmtB(cr)+"/s · ETA "+fmtDur(eta):""}
+   ${is?(is.completed?" · sync complete":is.cloneCompleted?" · clone done, catching up":""):""}`,`<div class="bar ${is&&!is.cloneCompleted&&s==="running"?"live":""}"><i style="width:${pct}%"></i></div>`)}
   ${env}
  </div>
  ${hints(o,st,is)}
  <div class="charts">
-  <div class="card"><h3>Lag (s)</h3>${spark(hist,"lag","var(--warn)",fmtDur)}</div>
-  <div class="card"><h3>Events applied / s</h3>${spark(hist,"applyRate","var(--ok)",x=>fmtN(Math.round(x)))}</div>
-  <div class="card"><h3>Clone throughput</h3>${spark(hist,"cloneRate","var(--acc)",x=>fmtB(x)+"/s")}</div>
+  <div class="card"><h3>${ico("chart")}Lag (s)</h3>${chart("lag",hist,"lag","var(--warn)",fmtDur)}</div>
+  <div class="card"><h3>${ico("chart")}Events applied / s</h3>${chart("apply",hist,"applyRate","var(--ok)",x=>fmtN(Math.round(x))+"/s")}</div>
+  <div class="card"><h3>${ico("chart")}Clone throughput</h3>${chart("clone",hist,"cloneRate","var(--acc2)",x=>fmtB(x)+"/s")}</div>
  </div>
  <div class="row">
-  <div class="card"><h3>Controls</h3>
+  <div class="card"><h3>${ico("ctl")}Controls</h3>
    <div class="btns">
-    <button class="pri" id="bStart" ${can.start?"":"disabled"}>Start…</button>
-    <button id="bPause" ${can.pause?"":"disabled"}>Pause</button>
-    <button id="bResume" ${can.resume?"":"disabled"}>Resume</button>
-    <button id="bResumeF" ${can.resumeF?"":"disabled"}>Resume from failure</button>
-    <button class="dang" id="bFin" ${can.finalize?"":"disabled"}>Finalize…</button>
+    <button class="pri" id="bStart" ${can.start?"":"disabled"}>${ico("play")}Start…</button>
+    <button id="bPause" ${can.pause?"":"disabled"}>${ico("pause")}Pause</button>
+    <button id="bResume" ${can.resume?"":"disabled"}>${ico("play")}Resume</button>
+    <button id="bResumeF" ${can.resumeF?"":"disabled"}>${ico("retry")}Resume from failure</button>
+    <button class="dang" id="bFin" ${can.finalize?"":"disabled"}>${ico("flag")}Finalize…</button>
    </div>
-   ${cfg.readOnly?`<div class="hint">Dashboard started with --read-only: controls are disabled.</div>`:locked()?`<div class="hint warn">Controls are locked: enter the dashboard token in the bar above.</div>`:""}
+   ${cfg.readOnly?`<div class="hint"><span class="hi">${ico("info")}</span><div>Dashboard started with --read-only: controls are disabled.</div></div>`:locked()?`<div class="hint warn"><span class="hi">${ico("lock")}</span><div>Controls are locked: enter the dashboard token in the bar above.</div></div>`:""}
    <div id="startForm" style="display:none">${startForm()}</div>
    ${finTable(st)}
   </div>
-  <div class="card"><h3>Raw /status</h3><pre>${esc(JSON.stringify(o.status||{},null,2))}</pre></div>
+  <div class="card"><h3>${ico("code")}Raw /status<button class="copy" id="bCopy" title="Copy the raw /status JSON">Copy</button></h3><pre>${esc(JSON.stringify(o.status||{},null,2))}</pre></div>
  </div>
- <div class="card" style="margin-top:12px"><h3>Action log</h3>${auditTable()}</div>`;
+ <div class="card" style="margin-top:14px"><h3>${ico("list")}Action log</h3>${auditTable()}</div>`;
+ chartHover();
+ $("#bCopy").onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(o.status||{},null,2));toast("raw /status copied")}catch(e){toast("copy failed: "+e,1)}};
  $("#bStart").onclick=()=>{const f=$("#startForm");f.style.display=f.style.display==="none"?"block":"none"};
  $("#bPause").onclick=()=>act("pause");
  $("#bResume").onclick=()=>act("resume",{});
@@ -619,6 +727,7 @@ function render(){tabs();const o=over.find(x=>x.name===cur);if(!o){$("#view").in
   if(ans===null)return;if(ans.trim()===cur)act("finalize");else toast(`Finalize cancelled: you typed "${ans}", the label is "${cur}"`,1)};
  const go=$("#goStart");if(go)go.onclick=doStart;
  restoreForm(sv,can.start);const det=document.querySelector("#startForm details");if(det&&sv&&sv.det&&can.start&&sv.target===cur)det.open=true}
+function stage(s,st,is){if(s==="finalized")return 5;if(s==="finalizing")return 4;if(is&&is.completed)return 3;if(is&&is.cloneCompleted)return 2;if(is||s==="running"||s==="paused"||s==="pausing"||s==="failed")return 1;return 0}
 function avg(a,k){const v=a.map(x=>x[k]).filter(x=>x!=null);return v.length?v.reduce((p,c)=>p+c,0)/v.length:0}
 
 const TUNE=[["cloneNumParallelCollections","int","Clone: parallel collections"],["cloneNumReadWorkers","int","Clone: read workers (total)"],
@@ -629,10 +738,10 @@ const TUNE=[["cloneNumParallelCollections","int","Clone: parallel collections"],
  ["targetWriteConcern","wc","Target write concern: majority or a number (PCSM 1.1+)"],["cloneSkipPresplit","bool","Skip chunk pre-split on sharded target (PCSM 1.1+)"]];
 function startForm(){return`<div class="two"><div><label>Include namespaces (one per line, db.coll or db.*)</label><textarea id="inc"></textarea></div>
  <div><label>Exclude namespaces</label><textarea id="exc"></textarea></div></div>
- <label><input type="checkbox" id="pois" style="width:auto"> Pause after initial sync</label>
- <details><summary>Tuning (PCSM 0.8+; empty = server default)</summary><div class="two">${TUNE.map(t=>t[1]==="bool"?`<div><label><input type="checkbox" style="width:auto" data-k="${t[0]}" data-t="bool"> ${t[2]}</label></div>`:`<div><label>${t[2]}</label><input data-k="${t[0]}" data-t="${t[1]}"></div>`).join("")}</div>
+ <label><input type="checkbox" id="pois"> Pause after initial sync</label>
+ <details><summary>Tuning (PCSM 0.8+; empty = server default)</summary><div class="two">${TUNE.map(t=>t[1]==="bool"?`<div><label><input type="checkbox" data-k="${t[0]}" data-t="bool"> ${t[2]}</label></div>`:`<div><label>${t[2]}</label><input data-k="${t[0]}" data-t="${t[1]}"></div>`).join("")}</div>
  <div class="sub" style="margin-top:6px">PCSM 0.7 accepts these fields but silently ignores them (they take effect from 0.8); the last two need 1.1 (1.0 and older accept them but silently ignore them). Options apply only to this run.</div></details>
- <div style="margin-top:10px"><button class="pri" id="goStart">Start replication</button></div>`}
+ <div style="margin-top:10px"><button class="pri" id="goStart">${ico("play")}Start replication</button></div>`}
 function doStart(){const lines=id=>$(id).value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean);
  const b={};const inc=lines("#inc"),exc=lines("#exc");if(inc.length)b.includeNamespaces=inc;if(exc.length)b.excludeNamespaces=exc;
  if($("#pois").checked)b.pauseOnInitialSync=true;
@@ -641,11 +750,11 @@ function doStart(){const lines=id=>$(id).value.split(/[\n,]/).map(x=>x.trim()).f
   if(e.dataset.t==="int"){const n=/^[1-9][0-9]*$/.test(v)?Number(v):0;if(!(n>0&&n<=2147483647)){toast(e.dataset.k+" must be a positive integer",1);return}b[e.dataset.k]=n}else b[e.dataset.k]=v}
  if(confirm(`Start replication on ${cur}${over.find(x=>x.name===cur)?.status?.state!=="idle"?" (FULL RE-CLONE)":""}?\n\nTarget collections in scope that exist with the same names are DROPPED and re-cloned.\n\nRequest:\n\n${JSON.stringify(b,null,2)}`))act("start",b)}
 function finTable(st){const f=st.finalization;if(!f)return"";const u=f.unsuccessfulIndexes||[];
- return`<h3 style="margin-top:14px">Finalization</h3><div class="sub">started ${esc(f.startedAt||"–")} · completed ${esc(f.completedAt||(f.completed?"yes":"in progress"))}</div>
+ return`<h3 style="margin-top:18px">${ico("flag")}Finalization</h3><div class="sub">started ${esc(f.startedAt||"–")} · completed ${esc(f.completedAt||(f.completed?"yes":"in progress"))}</div>
  ${u.length?`<table><tr><th>Namespace</th><th>Index</th><th>Type</th><th>Keys</th><th>Reason</th></tr>${u.map(i=>`<tr><td>${esc(i.namespace)}</td><td>${esc(i.indexName)}</td><td>${esc(i.type)}</td><td class="mono">${esc(JSON.stringify(i.keys))}</td><td>${esc(i.reason)}</td></tr>`).join("")}</table>`:""}`}
 function auditTable(){const r=auditRows.filter(a=>a.target===cur).slice(-15).reverse();if(!r.length)return`<div class="sub">No actions yet.</div>`;
  return`<table><tr><th>When</th><th>Action</th><th>From</th><th>Result</th><th>Body</th></tr>${r.map(a=>`<tr><td>${N(a.t)!=null?new Date(a.t*1000).toLocaleString():"–"}</td><td>${esc(a.action)}</td><td>${esc(a.client)}</td>
- <td style="color:${a.ok?"var(--ok)":"var(--bad)"}">${a.ok?"ok":esc(a.error||"failed")}</td><td class="mono">${esc(JSON.stringify(a.body))}</td></tr>`).join("")}</table>`}
+ <td><span class="pill ${a.ok?"ok":"bad"}">${a.ok?"ok":esc(a.error||"failed")}</span></td><td class="mono">${esc(JSON.stringify(a.body))}</td></tr>`).join("")}</table>`}
 
 async function act(action,body){const tgt=cur;try{const r=await fetch(`/api/t/${encodeURIComponent(tgt)}/${action}`,{method:"POST",
  headers:{"Content-Type":"application/json","X-Dashboard-Token":tok},body:JSON.stringify(body||{})});
@@ -656,9 +765,10 @@ async function act(action,body){const tgt=cur;try{const r=await fetch(`/api/t/${
 
 async function loadHist(){const c=cur;if(!c)return;const h=await j(`/api/t/${encodeURIComponent(c)}/history`);if(c===cur)hist=h}
 async function refresh(){try{over=await j("/api/overview");auditRows=await j("/api/audit");if(!cur&&over.length)cur=over[0].name;await loadHist();
- $("#poll").textContent="updated "+new Date().toLocaleTimeString();
+ $("#poll").textContent="Live · updated "+new Date().toLocaleTimeString();$("#live").className="live";
  if(!document.activeElement||!["INPUT","TEXTAREA"].includes(document.activeElement.tagName)||$("#startForm")?.style.display==="none")render();else tabs()}
- catch(e){$("#poll").textContent="dashboard offline"}}
+ catch(e){$("#poll").textContent="dashboard offline";$("#live").className="live off"}}
+applyTheme();$("#theme").onclick=()=>{theme=THEMES[(THEMES.indexOf(theme)+1)%3];try{localStorage.setItem("pcsmTheme",theme)}catch(e){}applyTheme()};
 (async function boot(){try{cfg=await j("/api/config")}catch(e){$("#poll").textContent="dashboard offline, retrying";setTimeout(boot,5000);return}authBar();refresh();setInterval(refresh,5000)})();
 </script></body></html>"""
 

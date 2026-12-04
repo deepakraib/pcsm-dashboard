@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- New interface: migration lifecycle stepper, KPI cards with icons, charts with gridlines, axis labels and hover values, light/dark/auto theme switch, live indicator, icon buttons, copy button for the raw `/status`, keyboard-accessible tabs. Still one file with everything inline (no external assets).
+- `tests/run.sh` stops with a clear `FAIL` line if a test port is already in use.
+
 ## 0.1.1
 
 - Renamed from PCSM Console to **PCSM Dashboard**: the script is now `pcsm_dashboard.py`, the token variable `PCSM_DASHBOARD_TOKEN`, the token header `X-Dashboard-Token`, and the default audit log `pcsm-dashboard-audit.jsonl`.

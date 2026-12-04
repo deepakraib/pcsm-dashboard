@@ -6,7 +6,7 @@ A small web dashboard for **Percona ClusterSync for MongoDB** (PCSM). It is one 
 
 ![PCSM Dashboard: a running migration with the initial sync complete and ready to cut over](docs/screenshot.png)
 
-*Screenshot with a simulated PCSM: initial sync done, live changes being applied, ready to cut over. A second instance (`dr-site`) is unreachable.*
+*Screenshot with a simulated PCSM: initial sync done, live changes being applied, ready to cut over. A second instance (`dr-site`) is unreachable. Dark theme: [docs/screenshot-dark.png](docs/screenshot-dark.png).*
 
 ## Quick start
 
@@ -48,6 +48,8 @@ Requirements: Python 3.8 or newer, and network access from this host to the PCSM
 - Every action is written to an audit log (`pcsm-dashboard-audit.jsonl`)
 
 **Guidance:** short hints for each state, e.g. when it is safe to cut over, or what a failure means.
+
+**Interface:** a lifecycle stepper (Idle → Clone → Catch-up → In sync → Finalizing → Finalized), charts with gridlines and hover values, light and dark themes (follows the system, or switch with the button at the top right), and a one-click copy of the raw `/status`. Everything is inline in the page: no external scripts, fonts or images, so it works offline and under a strict Content-Security-Policy.
 
 ## Run
 
